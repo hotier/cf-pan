@@ -32,6 +32,7 @@ interface FileItem {
   size: number;
   isDir: boolean;
   modified?: number;     // epoch ms
+  created?: number;      // epoch ms, when the storage driver reports it
   mime?: string;
   thumb?: string;
   mountPoint?: boolean;  // true for a virtual folder that is a mount root

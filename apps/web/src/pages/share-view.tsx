@@ -98,8 +98,7 @@ export function ShareViewPage() {
   const goto = (p: string) => setSearch(p === "/" ? {} : { path: p });
   const open = (item: FileItem) => {
     if (item.isDir) return goto(item.path);
-    if (PREVIEWABLE.has(fileKind(item)) && item.url) return setPreview(item);
-    if (item.url) window.location.href = withQuery(item.url, "dl", "1");
+    if (item.url) setPreview(item);
   };
   const actionsFor = (item: FileItem): FileAction[] =>
     item.isDir || !item.url

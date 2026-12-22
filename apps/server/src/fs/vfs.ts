@@ -43,6 +43,12 @@ function invalidate(mountId: string, sub: string, subtree = false) {
 
 const notFound = (p: string) => new DriverError("NOT_FOUND", `${p} not found`);
 
+/** Drivers sometimes report a generic octet-stream (or nothing); prefer our extension table then. */
+function mimeOf(o: Obj): string {
+  if (o.mime && o.mime !== "application/octet-stream") return o.mime;
+  return mimeFromName(o.name);
+}
+
 export class VFS {
   constructor(private env: Env) {}
 
@@ -127,7 +133,7 @@ export class VFS {
       isDir: o.isDir,
       modified: o.modified,
       created: o.created,
-      mime: o.isDir ? undefined : (o.mime ?? mimeFromName(o.name)),
+      mime: o.isDir ? undefined : mimeOf(o),
       thumb: o.thumb,
       hash: o.hash,
       mountPoint: o.path === "/" && mount.path !== "/" ? true : undefined,

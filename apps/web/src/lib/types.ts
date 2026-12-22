@@ -24,6 +24,7 @@ export interface FileItem {
   size: number;
   isDir: boolean;
   modified?: number;
+  created?: number;
   mime?: string;
   thumb?: string;
   mountPoint?: boolean;
