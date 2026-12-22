@@ -33,9 +33,9 @@ function SheetView({ data }: { data: SpreadsheetData }) {
   const sheet = data.sheets[Math.min(active, data.sheets.length - 1)]!;
   const cols = sheet.rows.reduce((m, r) => Math.max(m, r.length), 0);
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex w-full min-w-0 flex-col gap-3">
       {data.sheets.length > 1 && (
-        <div className="flex max-h-20 flex-wrap gap-1 overflow-auto">
+        <div className="flex max-h-20 max-w-full flex-wrap gap-1 overflow-auto">
           {data.sheets.map((s, i) => (
             <Button key={i} size="sm" variant={i === active ? "secondary" : "ghost"} className="h-7 px-2 text-xs" onClick={() => setActive(i)}>
               {s.name}
@@ -46,7 +46,7 @@ function SheetView({ data }: { data: SpreadsheetData }) {
       {sheet.rows.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">{t("此工作表为空")}</p>
       ) : (
-        <div className="max-h-[65vh] overflow-auto rounded-lg border">
+        <div className="max-h-[65vh] w-full max-w-full min-w-0 overflow-auto rounded-lg border">
           <table className="w-max border-collapse text-xs">
             <thead>
               <tr>
@@ -63,7 +63,7 @@ function SheetView({ data }: { data: SpreadsheetData }) {
                 <tr key={r} className="even:bg-muted/30">
                   <th className="sticky left-0 z-10 border-b border-r bg-muted px-2 py-1 text-right font-normal text-muted-foreground">{r + 1}</th>
                   {Array.from({ length: cols }, (_, c) => (
-                    <td key={c} className="max-w-80 whitespace-pre-wrap break-words border-b border-r px-2 py-1 align-top">
+                    <td key={c} className="max-w-64 whitespace-pre-wrap break-all border-b border-r px-2 py-1 align-top">
                       {row[c] ?? ""}
                     </td>
                   ))}
@@ -168,7 +168,7 @@ function MediaPreview({ kind, name, url }: { kind: "image" | "video" | "audio"; 
   };
   switch (kind) {
     case "image":
-      return <img src={src} alt={name} onError={onError} className="mx-auto max-h-[75vh] rounded-lg object-contain" />;
+      return <img src={src} alt={name} onError={onError} className="mx-auto max-h-[75vh] max-w-full rounded-lg object-contain" />;
     case "video":
       return <video src={src} controls autoPlay onError={onError} className="max-h-[75vh] w-full rounded-lg bg-black" />;
     case "audio":
@@ -257,7 +257,7 @@ function PreviewBody({ item }: { item: FileItem }) {
 export function PreviewDialog({ item, onOpenChange }: { item: FileItem | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={!!item} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-h-[calc(100dvh-4rem)] sm:max-w-4xl">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-h-[calc(100dvh-4rem)] sm:max-w-4xl">
         {item?.url && (
           <>
             <DialogHeader className="gap-0 pr-8">
