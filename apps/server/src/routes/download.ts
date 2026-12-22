@@ -61,6 +61,7 @@ export async function download(c: Context<AppEnv>) {
   return serveFile(c.req.raw, c.env, real, {
     attachment: c.req.query("dl") === "1",
     forceProxy: c.req.query("proxy") === "1",
+    cacheable: c.req.query("dl") !== "1",
   });
 }
 
@@ -68,6 +69,8 @@ export interface ServeOptions {
   attachment?: boolean;
   /** Never 302 to the upstream, even if the mount is in redirect mode (e.g. for WebDAV clients). */
   forceProxy?: boolean;
+  /** Allow short private browser caching for inline images (grid thumbnail → preview reuse). */
+  cacheable?: boolean;
 }
 
 /** Stream (or redirect to) a file at an absolute real path. Caller has done authorisation. */
@@ -86,17 +89,22 @@ export async function serveFile(req: Request, env: AppEnv["Bindings"], real: str
     userAgent: req.headers.get("user-agent") ?? undefined,
   });
 
+  // Inline images (e.g. the grid thumbnail) may be reused for the preview dialog without a round trip.
+  // Signed URLs are per list response, so a 5-minute private cache is safe and short-lived.
+  const cacheImage = !!opts.cacheable && !opts.attachment && !range && (entry.mime ?? "").toLowerCase().startsWith("image/");
   const headers = new Headers({
     "content-disposition": disposition(entry.name, !!opts.attachment),
     "x-content-type-options": "nosniff",
-    "cache-control": "private, max-age=0",
+    "cache-control": cacheImage ? "private, max-age=300" : "private, max-age=0",
   });
   // User content is served from the app origin: never let it run script there.
   if (entry.mime !== "application/pdf") headers.set("content-security-policy", "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'");
 
   if ("url" in link) {
     if (mode === "redirect" && !link.headers && !opts.forceProxy) {
-      return new Response(null, { status: 302, headers: { location: link.url, "cache-control": "no-store" } });
+      // Cache the redirect briefly for inline images so the previewer can reuse the grid thumbnail;
+      // if the upstream URL expires inside that window the media fallback retries via proxy=1.
+      return new Response(null, { status: 302, headers: { location: link.url, "cache-control": cacheImage ? "private, max-age=60" : "no-store" } });
     }
     const upstreamHeaders = new Headers(link.headers);
     const rh = req.headers.get("range");

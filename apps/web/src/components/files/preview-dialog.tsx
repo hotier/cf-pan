@@ -257,17 +257,20 @@ function PreviewBody({ item }: { item: FileItem }) {
 export function PreviewDialog({ item, onOpenChange }: { item: FileItem | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={!!item} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-4xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-h-[calc(100dvh-4rem)] sm:max-w-4xl">
         {item?.url && (
           <>
-            <DialogHeader className="pr-8">
-              <DialogTitle className="truncate">{item.name}</DialogTitle>
-              <DialogDescription className="flex items-center gap-3">
-                <Button variant="link" size="sm" className="h-auto p-0" asChild>
+            <DialogHeader className="gap-0 pr-8">
+              <div className="flex min-w-0 items-center justify-between gap-3">
+                <DialogTitle className="min-w-0 truncate">{item.name}</DialogTitle>
+                <Button variant="outline" size="sm" className="shrink-0" asChild>
                   <a href={withQuery(item.url, "dl", "1")}>
                     <Download /> {t("下载")}
                   </a>
                 </Button>
+              </div>
+              <DialogDescription className="sr-only">
+                {typeLabel(item)} · {formatSize(item.size)}
               </DialogDescription>
             </DialogHeader>
             <FileInfo item={item} />
