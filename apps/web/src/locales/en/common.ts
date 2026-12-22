@@ -15,6 +15,9 @@ const messages: Record<string, string> = {
   "复制失败，请手动复制：{text}": "Copy failed. Please copy it manually: {text}",
   "网络错误，请检查连接": "Network error. Please check your connection.",
   "页面不存在": "Page not found",
+  "页面加载失败": "Failed to load page",
+  "应用可能刚刚更新或网络异常，请刷新页面重试。": "The app may have just been updated or the network is unavailable. Please refresh the page and try again.",
+  "刷新页面": "Refresh page",
   "返回首页": "Back to home",
 
   // Login / setup
