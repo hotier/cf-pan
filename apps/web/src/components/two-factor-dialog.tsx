@@ -178,7 +178,6 @@ export function TwoFactorDialog({ open, onOpenChange }: { open: boolean; onOpenC
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   required
-                  placeholder="123456"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                 />
@@ -225,7 +224,6 @@ export function TwoFactorDialog({ open, onOpenChange }: { open: boolean; onOpenC
                 id="twofa-code"
                 autoComplete="one-time-code"
                 required
-                placeholder="123456"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
               />
