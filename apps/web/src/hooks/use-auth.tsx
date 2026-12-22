@@ -24,6 +24,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
 
   const info = useQuery({ queryKey: infoKey, queryFn: api.info, staleTime: Infinity });
+
+  const siteTitle = info.data?.siteTitle || "cf-pan";
+  useEffect(() => {
+    document.title = siteTitle;
+  }, [siteTitle]);
+
   const me = useQuery({
     queryKey: meKey,
     queryFn: async () => {

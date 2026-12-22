@@ -96,7 +96,8 @@
     "@cf-pan/driver-wps": "workspace:*",
     "@cf-pan/driver-yandex-disk": "workspace:*",
     "@cf-pan/sdk": "workspace:*",
-    "hono": "^4.13.23"
+    "hono": "^4.13.23",
+    "otpauth": "^9.6.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261203.1",

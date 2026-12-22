@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Download } from "lucide-react";
+import { Download, Pencil, Share2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -210,24 +210,53 @@ function typeLabel(item: FileItem): string {
   return ext ? `${kindLabel(kind)} · ${ext}` : kindLabel(kind);
 }
 
-function FileInfo({ item }: { item: FileItem }) {
+function FileInfo({
+  item,
+  onShare,
+  onRename,
+}: {
+  item: FileItem;
+  onShare?: (item: FileItem) => void;
+  onRename?: (item: FileItem) => void;
+}) {
   const type = typeLabel(item);
   const size = formatSize(item.size);
   const modified = formatDate(item.modified);
   const created = formatDate(item.created);
   return (
-    <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1.5 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs sm:grid-cols-[auto_1fr_auto_1fr]">
-      <dt className="text-muted-foreground">{t("类型")}</dt>
-      <dd className="min-w-0 truncate" title={type}>{type}</dd>
-      <dt className="text-muted-foreground">{t("大小")}</dt>
-      <dd className="min-w-0 truncate" title={size}>{size}</dd>
-      <dt className="text-muted-foreground">{t("修改时间")}</dt>
-      <dd className="min-w-0 truncate" title={modified}>{modified}</dd>
-      <dt className="text-muted-foreground">{t("创建时间")}</dt>
-      <dd className="min-w-0 truncate" title={created}>{created}</dd>
-      <dt className="text-muted-foreground">{t("路径")}</dt>
-      <dd className="col-span-1 min-w-0 truncate sm:col-span-3" title={item.path}>{item.path}</dd>
-    </dl>
+    <div className="flex min-w-0 flex-col gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <dt className="text-muted-foreground">{t("类型")}</dt>
+        <dd className="min-w-0 truncate" title={type}>{type}</dd>
+        <dt className="text-muted-foreground">{t("大小")}</dt>
+        <dd className="min-w-0 truncate" title={size}>{size}</dd>
+        <dt className="text-muted-foreground">{t("修改时间")}</dt>
+        <dd className="min-w-0 truncate" title={modified}>{modified}</dd>
+        <dt className="text-muted-foreground">{t("创建时间")}</dt>
+        <dd className="min-w-0 truncate" title={created}>{created}</dd>
+      </dl>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" asChild>
+          <a href={withQuery(item.url!, "dl", "1")}>
+            <Download /> {t("下载")}
+          </a>
+        </Button>
+        {onShare && (
+          <Button variant="outline" size="sm" onClick={() => onShare(item)}>
+            <Share2 /> {t("分享")}
+          </Button>
+        )}
+        {onRename && (
+          <Button variant="outline" size="sm" onClick={() => onRename(item)}>
+            <Pencil /> {t("重命名")}
+          </Button>
+        )}
+      </div>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4">
+        <dt className="shrink-0 text-muted-foreground">{t("路径")}</dt>
+        <dd className="min-w-0 truncate" title={item.path}>{item.path}</dd>
+      </dl>
+    </div>
   );
 }
 
@@ -254,26 +283,29 @@ function PreviewBody({ item }: { item: FileItem }) {
   }
 }
 
-export function PreviewDialog({ item, onOpenChange }: { item: FileItem | null; onOpenChange: (open: boolean) => void }) {
+export function PreviewDialog({
+  item,
+  onOpenChange,
+  onShare,
+  onRename,
+}: {
+  item: FileItem | null;
+  onOpenChange: (open: boolean) => void;
+  onShare?: (item: FileItem) => void;
+  onRename?: (item: FileItem) => void;
+}) {
   return (
     <Dialog open={!!item} onOpenChange={onOpenChange}>
       <DialogContent className="grid-cols-[minmax(0,1fr)] max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-h-[calc(100dvh-4rem)] sm:max-w-4xl">
         {item?.url && (
           <>
             <DialogHeader className="gap-0 pr-8">
-              <div className="flex min-w-0 items-center justify-between gap-3">
-                <DialogTitle className="min-w-0 truncate">{item.name}</DialogTitle>
-                <Button variant="outline" size="sm" className="shrink-0" asChild>
-                  <a href={withQuery(item.url, "dl", "1")}>
-                    <Download /> {t("下载")}
-                  </a>
-                </Button>
-              </div>
+              <DialogTitle className="min-w-0 truncate">{item.name}</DialogTitle>
               <DialogDescription className="sr-only">
                 {typeLabel(item)} · {formatSize(item.size)}
               </DialogDescription>
             </DialogHeader>
-            <FileInfo item={item} />
+            <FileInfo item={item} onShare={onShare} onRename={onRename} />
             <PreviewBody item={item} />
           </>
         )}

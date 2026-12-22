@@ -77,6 +77,7 @@ function toS3Error(err: unknown): S3Error {
       return new S3Error(404, "NoSuchKey", e.message);
     case "FORBIDDEN":
     case "UNAUTHORIZED":
+    case "UPSTREAM_UNAUTHORIZED":
       return new S3Error(403, "AccessDenied", e.message);
     case "NOT_SUPPORTED":
       return new S3Error(501, "NotImplemented", e.message);

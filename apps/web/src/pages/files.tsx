@@ -299,7 +299,18 @@ export function FilesPage() {
         onConfirm={() => dialog?.type === "delete" && op.mutate(() => api.fs.remove(dialog.paths))}
       />
       <ShareDialog item={dialog?.type === "share" ? dialog.item : null} onOpenChange={(o) => !o && close()} />
-      <PreviewDialog item={dialog?.type === "preview" ? dialog.item : null} onOpenChange={(o) => !o && close()} />
+      <PreviewDialog
+        item={dialog?.type === "preview" ? dialog.item : null}
+        onOpenChange={(o) => !o && close()}
+        onShare={perms.share ? (item) => setDialog({ type: "share", item }) : undefined}
+        onRename={
+          can.rename
+            ? (item) => {
+                if (!item.mountPoint) setDialog({ type: "rename", item });
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }

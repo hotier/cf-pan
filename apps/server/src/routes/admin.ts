@@ -174,6 +174,21 @@ export const adminRoutes = new Hono<AppEnv>()
     return ok(c, rowToUser(r!));
   })
 
+  .post("/users/:id/reset-2fa", async (c) => {
+    requireAdmin(c);
+    const id = Number(c.req.param("id"));
+    const row = await c.env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(id).first<{ id: number }>();
+    if (!row) throw notFound("user not found");
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        "UPDATE users SET totp_secret = NULL, totp_enabled = 0, totp_last_used_step = NULL, token_version = token_version + 1 WHERE id = ?",
+      ).bind(id),
+      c.env.DB.prepare("DELETE FROM totp_recovery_codes WHERE user_id = ?").bind(id),
+      c.env.DB.prepare("DELETE FROM auth_challenges WHERE user_id = ?").bind(id),
+    ]);
+    return ok(c, {});
+  })
+
   .delete("/users/:id", async (c) => {
     const me = requireAdmin(c);
     const id = Number(c.req.param("id"));
@@ -184,6 +199,8 @@ export const adminRoutes = new Hono<AppEnv>()
       c.env.DB.prepare("DELETE FROM shares WHERE user_id = ?").bind(id),
       c.env.DB.prepare("DELETE FROM s3_keys WHERE user_id = ?").bind(id),
       c.env.DB.prepare("DELETE FROM s3_uploads WHERE user_id = ?").bind(id),
+      c.env.DB.prepare("DELETE FROM totp_recovery_codes WHERE user_id = ?").bind(id),
+      c.env.DB.prepare("DELETE FROM auth_challenges WHERE user_id = ?").bind(id),
     ]);
     return ok(c, {});
   })

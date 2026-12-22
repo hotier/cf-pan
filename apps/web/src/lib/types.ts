@@ -15,7 +15,22 @@ export interface User {
   basePath: string;
   perms: Perms;
   disabled?: boolean;
+  totpEnabled?: boolean;
   createdAt?: number;
+}
+
+export type LoginResult =
+  | { token: string; user: User; twoFactorRequired?: false }
+  | { twoFactorRequired: true; challengeToken: string };
+
+export interface TwoFactorStatus {
+  enabled: boolean;
+  recoveryCodesRemaining: number;
+}
+
+export interface TwoFactorSetup {
+  secret: string;
+  otpauthUri: string;
 }
 
 export interface FileItem {

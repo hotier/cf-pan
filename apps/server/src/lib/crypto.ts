@@ -50,6 +50,39 @@ export async function sha256(data: string): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
+// Authenticated encryption (AES-256-GCM) for secrets that must be recoverable
+// ---------------------------------------------------------------------------
+
+const aesKeyCache = new Map<string, Promise<CryptoKey>>();
+function aesKey(secret: string) {
+  let k = aesKeyCache.get(secret);
+  if (!k) {
+    k = crypto.subtle.digest("SHA-256", enc.encode(`cf-pan:secret:${secret}`)).then((digest) =>
+      crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]),
+    );
+    aesKeyCache.set(secret, k);
+  }
+  return k;
+}
+
+export async function encryptSecret(secret: string, value: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(secret), enc.encode(value));
+  return `v1.${b64url(iv)}.${b64url(ciphertext)}`;
+}
+
+export async function decryptSecret(secret: string, stored: string): Promise<string | null> {
+  const [version, iv, ciphertext] = stored.split(".");
+  if (version !== "v1" || !iv || !ciphertext) return null;
+  try {
+    const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64urlDecode(iv) }, await aesKey(secret), b64urlDecode(ciphertext));
+    return dec.decode(plaintext);
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Passwords (PBKDF2-SHA256; 100k is the Workers maximum)
 // ---------------------------------------------------------------------------
 

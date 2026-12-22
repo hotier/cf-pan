@@ -25,6 +25,9 @@ export function toApiError(err: unknown): ApiError {
   if (err instanceof ApiError) return err;
   const d = DriverError.from(err);
   if (d.code === "INTERNAL") console.error(err);
+  // An upstream storage rejecting its own credentials is not a cf-pan session error.
+  // Keep it out of HTTP 401 so the web client doesn't sign the user out.
+  if (d.code === "UNAUTHORIZED") return new ApiError(502, "UPSTREAM_UNAUTHORIZED", d.detail);
   return new ApiError(d.status, d.code, d.detail);
 }
 
