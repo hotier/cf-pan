@@ -36,7 +36,7 @@ export function LoginPage() {
   });
 
   const verify = useMutation({
-    mutationFn: () => api.auth.verify2fa(challengeToken ?? "", code),
+    mutationFn: (submittedCode: string) => api.auth.verify2fa(challengeToken ?? "", submittedCode),
     onSuccess: ({ token, user, recoveryCodesRemaining }) => {
       if (recoveryCodesRemaining !== undefined) {
         toast.warning(t("已使用恢复码，剩余 {count} 个", { count: recoveryCodesRemaining }));
@@ -62,7 +62,12 @@ export function LoginPage() {
   if (challengeToken) {
     const submit = (e: FormEvent) => {
       e.preventDefault();
-      verify.mutate();
+      verify.mutate(code.trim());
+    };
+    const onCodeChange = (value: string) => {
+      setCode(value);
+      const digits = value.trim();
+      if (/^\d{6}$/.test(digits) && !verify.isPending) verify.mutate(digits);
     };
     return (
       <div className="relative flex min-h-svh items-center justify-center bg-muted/40 p-4">
@@ -87,9 +92,9 @@ export function LoginPage() {
                   autoComplete="one-time-code"
                   required
                   autoFocus
-                  placeholder="123456"
+                  disabled={verify.isPending}
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  onChange={(e) => onCodeChange(e.target.value)}
                 />
               </div>
             </form>
