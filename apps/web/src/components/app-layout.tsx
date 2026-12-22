@@ -1,7 +1,8 @@
-import { ChevronsUpDown, Cloud, FolderOpen, HardDrive, KeyRound, KeySquare, LogIn, LogOut, Settings, Share2, Users } from "lucide-react";
+import { ChevronsUpDown, Cloud, FolderOpen, HardDrive, KeyRound, KeySquare, LogIn, LogOut, Settings, Share2, ShieldCheck, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
+import { TwoFactorDialog } from "@/components/two-factor-dialog";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -65,6 +66,7 @@ function NavGroup({ label, items }: { label: string; items: NavEntry[] }) {
 function UserMenu() {
   const { user, info, signOut } = useAuth();
   const [pwOpen, setPwOpen] = useState(false);
+  const [twoFaOpen, setTwoFaOpen] = useState(false);
   if (!user) return null;
 
   if (user.role === "guest") {
@@ -104,6 +106,9 @@ function UserMenu() {
             <DropdownMenuItem onSelect={() => setPwOpen(true)}>
               <KeyRound /> {t("修改密码")}
             </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setTwoFaOpen(true)}>
+              <ShieldCheck /> {t("双因素认证")}
+            </DropdownMenuItem>
             {info?.webdavEnabled && (
               <DropdownMenuItem onSelect={() => copyText(webdavUrl(), t("WebDAV 地址已复制，用户名和密码与网页登录相同"))}>
                 <HardDrive /> {t("复制 WebDAV 地址")}
@@ -115,6 +120,7 @@ function UserMenu() {
           </DropdownMenuContent>
         </DropdownMenu>
         <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} />
+        <TwoFactorDialog open={twoFaOpen} onOpenChange={setTwoFaOpen} />
       </SidebarMenuItem>
     </SidebarMenu>
   );

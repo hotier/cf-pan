@@ -25,6 +25,7 @@ export interface User {
   basePath: string;
   perms: Perms;
   disabled?: boolean;
+  totpEnabled?: boolean;
   createdAt?: number;
 }
 

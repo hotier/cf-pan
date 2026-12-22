@@ -20,6 +20,12 @@ const messages: Record<string, string> = {
   "编辑": "Edit",
   "删除用户？": "Delete user?",
   "将删除用户「{name}」及其创建的分享。": "User \"{name}\" and the shares they created will be deleted.",
+  "重置双因素认证": "Reset two-factor authentication",
+  "重置双因素认证？": "Reset two-factor authentication?",
+  "将清除用户「{name}」的双因素认证配置并注销其所有登录会话，用户下次登录只需使用密码。":
+    "Clear two-factor authentication for \"{name}\" and sign out all of their sessions. They will only need their password next time they sign in.",
+  "重置": "Reset",
+  "已重置双因素认证": "Two-factor authentication reset",
 
   // driver picker
   "内置驱动": "Built-in drivers",

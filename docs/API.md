@@ -23,6 +23,7 @@ interface User {
   basePath: string;      // root the user is jailed to, e.g. "/" or "/team"
   perms: { write: boolean; delete: boolean; share: boolean };
   disabled?: boolean;
+  totpEnabled?: boolean; // two-factor authentication enabled
   createdAt?: number;
 }
 
@@ -107,9 +108,15 @@ interface Settings {
 | Method | Path | Body | Response |
 |---|---|---|---|
 | POST | `/api/auth/setup` | `{ username, password }` | `{ token, user }` — only when not initialized; creates the admin and a default R2 mount at `/` |
-| POST | `/api/auth/login` | `{ username, password }` | `{ token, user }` |
+| POST | `/api/auth/login` | `{ username, password }` | `{ token, user }`, or `{ twoFactorRequired: true, challengeToken }` when 2FA is enabled |
+| POST | `/api/auth/2fa/verify` | `{ challengeToken, code }` | `{ token, user, recoveryCodesRemaining? }` — `code` is a 6-digit TOTP code or a one-time recovery code |
 | GET | `/api/auth/me` | – | `{ user }` (guest user if anonymous and guest enabled; else 401) |
 | POST | `/api/auth/password` | `{ oldPassword, newPassword }` | `{ token }` — all other sessions are signed out; use the new token |
+| GET | `/api/auth/2fa` | – | `{ enabled, recoveryCodesRemaining }` |
+| POST | `/api/auth/2fa/setup` | `{ password }` | `{ secret, otpauthUri }` — begins TOTP enrollment; `secret` is stored encrypted until confirmed |
+| POST | `/api/auth/2fa/enable` | `{ password, code }` | `{ token, recoveryCodes }` — confirms enrollment and returns one-time recovery codes |
+| POST | `/api/auth/2fa/disable` | `{ password, code }` | `{ token }` — `code` may be a TOTP or recovery code; all other sessions are signed out |
+| POST | `/api/auth/2fa/recovery-codes` | `{ password, code }` | `{ recoveryCodes }` — regenerates recovery codes (requires a TOTP code) |
 
 ## Files
 
@@ -217,6 +224,7 @@ Frontend route for public share pages: `/s/:id`.
 | GET | `/api/admin/users` | – | `User[]` |
 | POST | `/api/admin/users` | `{ username, password, role, basePath, perms, disabled? }` | `User` |
 | PUT | `/api/admin/users/:id` | same; `password` optional | `User` |
+| POST | `/api/admin/users/:id/reset-2fa` | – | `{}` — clears TOTP/recovery codes and signs the user out everywhere |
 | DELETE | `/api/admin/users/:id` | – | `{}` |
 | GET | `/api/admin/settings` | – | `Settings` |
 | PUT | `/api/admin/settings` | `Partial<Settings>` | `Settings` |

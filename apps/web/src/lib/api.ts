@@ -4,12 +4,15 @@ import type {
   DriverManifest,
   FileItem,
   ListResult,
+  LoginResult,
   Mount,
   MountInput,
   PublicInfo,
   Settings,
   Share,
   ShareView,
+  TwoFactorSetup,
+  TwoFactorStatus,
   User,
   UserInput,
 } from "./types";
@@ -102,10 +105,23 @@ export const api = {
     setup: (username: string, password: string) =>
       request<{ token: string; user: User }>("/auth/setup", { body: { username, password }, silent: true }),
     login: (username: string, password: string) =>
-      request<{ token: string; user: User }>("/auth/login", { body: { username, password }, silent: true }),
+      request<LoginResult>("/auth/login", { body: { username, password }, silent: true }),
+    verify2fa: (challengeToken: string, code: string) =>
+      request<{ token: string; user: User; recoveryCodesRemaining?: number }>("/auth/2fa/verify", {
+        body: { challengeToken, code },
+        silent: true,
+      }),
     me: () => request<{ user: User }>("/auth/me", { silent: true }),
     changePassword: (oldPassword: string, newPassword: string) =>
       request<{ token: string }>("/auth/password", { body: { oldPassword, newPassword } }),
+    twoFactor: () => request<TwoFactorStatus>("/auth/2fa"),
+    setupTwoFactor: (password: string) => request<TwoFactorSetup>("/auth/2fa/setup", { body: { password } }),
+    enableTwoFactor: (password: string, code: string) =>
+      request<{ token: string; recoveryCodes: string[] }>("/auth/2fa/enable", { body: { password, code } }),
+    disableTwoFactor: (password: string, code: string) =>
+      request<{ token: string }>("/auth/2fa/disable", { body: { password, code } }),
+    regenerateRecoveryCodes: (password: string, code: string) =>
+      request<{ recoveryCodes: string[] }>("/auth/2fa/recovery-codes", { body: { password, code } }),
   },
 
   fs: {
@@ -151,6 +167,7 @@ export const api = {
     users: () => request<User[]>("/admin/users"),
     createUser: (u: UserInput) => request<User>("/admin/users", { body: u }),
     updateUser: (id: number, u: UserInput) => request<User>(`/admin/users/${id}`, { method: "PUT", body: u }),
+    resetUser2fa: (id: number) => request<Empty>(`/admin/users/${id}/reset-2fa`, { method: "POST" }),
     deleteUser: (id: number) => request<Empty>(`/admin/users/${id}`, { method: "DELETE" }),
     settings: () => request<Settings>("/admin/settings"),
     updateSettings: (s: Partial<Settings>) => request<Settings>("/admin/settings", { method: "PUT", body: s }),

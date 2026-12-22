@@ -13,6 +13,9 @@ export interface UserRow {
   base_path: string;
   perms: string;
   disabled: number;
+  totp_secret: string | null;
+  totp_enabled: number;
+  totp_last_used_step: number | null;
   token_version: number;
   created_at: number;
 }
@@ -28,6 +31,7 @@ export function rowToUser(r: UserRow): User {
     basePath: r.base_path,
     perms: r.role === "admin" ? ALL_PERMS : { ...NO_PERMS, ...JSON.parse(r.perms) },
     disabled: !!r.disabled,
+    totpEnabled: !!r.totp_enabled,
     createdAt: r.created_at,
   };
 }
@@ -35,8 +39,9 @@ export function rowToUser(r: UserRow): User {
 export const TOKEN_TTL = 7 * 24 * 3600;
 
 async function userFromToken(env: Env, token: string): Promise<User | null> {
-  const payload = await verifyToken<{ sub: number; v: number }>(await getSecret(env), token);
-  if (!payload) return null;
+  const payload = await verifyToken<{ typ?: string; sub: number; v: number }>(await getSecret(env), token);
+  // Challenge tickets are only valid on the 2FA verification endpoint, never as session tokens.
+  if (!payload || (payload.typ && payload.typ !== "access")) return null;
   const row = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(payload.sub).first<UserRow>();
   if (!row || row.disabled || row.token_version !== payload.v) return null;
   return rowToUser(row);

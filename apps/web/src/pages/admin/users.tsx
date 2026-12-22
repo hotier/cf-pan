@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -145,6 +145,7 @@ export function UsersPage() {
   const { user: me } = useAuth();
   const [editing, setEditing] = useState<User | "new" | null>(null);
   const [deleting, setDeleting] = useState<User | null>(null);
+  const [resetting, setResetting] = useState<User | null>(null);
   const users = useQuery({ queryKey: usersKey, queryFn: api.admin.users });
 
   const save = useMutation({
@@ -161,6 +162,15 @@ export function UsersPage() {
     onSuccess: () => {
       setDeleting(null);
       toast.success(t("已删除用户"));
+      void qc.invalidateQueries({ queryKey: usersKey });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const reset2fa = useMutation({
+    mutationFn: (id: number) => api.admin.resetUser2fa(id),
+    onSuccess: () => {
+      setResetting(null);
+      toast.success(t("已重置双因素认证"));
       void qc.invalidateQueries({ queryKey: usersKey });
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -189,8 +199,9 @@ export function UsersPage() {
                 <TableHead>{t("角色")}</TableHead>
                 <TableHead className="hidden sm:table-cell">{t("根目录")}</TableHead>
                 <TableHead className="hidden md:table-cell">{t("权限")}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t("双因素认证")}</TableHead>
                 <TableHead className="hidden lg:table-cell">{t("创建时间")}</TableHead>
-                <TableHead className="w-24" />
+                <TableHead className="w-32" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -221,8 +232,25 @@ export function UsersPage() {
                       )}
                     </div>
                   </TableCell>
+                  <TableCell className="hidden sm:table-cell">
+                    {u.totpEnabled ? (
+                      <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">{t("已启用")}</Badge>
+                    ) : (
+                      <Badge variant="outline">{t("未启用")}</Badge>
+                    )}
+                  </TableCell>
                   <TableCell className="hidden text-muted-foreground tabular-nums lg:table-cell">{formatDate(u.createdAt)}</TableCell>
                   <TableCell className="text-right">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("重置双因素认证")}
+                      title={t("重置双因素认证")}
+                      disabled={!u.totpEnabled}
+                      onClick={() => setResetting(u)}
+                    >
+                      <KeyRound />
+                    </Button>
                     <Button variant="ghost" size="icon-sm" aria-label={t("编辑")} onClick={() => setEditing(u)}>
                       <Pencil />
                     </Button>
@@ -257,6 +285,15 @@ export function UsersPage() {
         pending={remove.isPending}
         onOpenChange={(o) => !o && setDeleting(null)}
         onConfirm={() => deleting && remove.mutate(deleting.id)}
+      />
+      <ConfirmDialog
+        open={!!resetting}
+        title={t("重置双因素认证？")}
+        description={t("将清除用户「{name}」的双因素认证配置并注销其所有登录会话，用户下次登录只需使用密码。", { name: resetting?.username ?? "" })}
+        confirmLabel={t("重置")}
+        pending={reset2fa.isPending}
+        onOpenChange={(o) => !o && setResetting(null)}
+        onConfirm={() => resetting && reset2fa.mutate(resetting.id)}
       />
     </>
   );
