@@ -13,6 +13,7 @@ export interface FileItem {
   size: number;
   isDir: boolean;
   modified?: number;
+  created?: number;
   mime?: string;
   thumb?: string;
   mountPoint?: boolean;
@@ -27,6 +28,7 @@ export async function toItem(env: Env, e: Entry, view: (real: string) => string)
     size: e.size,
     isDir: e.isDir,
     modified: e.modified,
+    created: e.created,
     mime: e.mime,
     thumb: e.thumb,
     mountPoint: e.mountPoint,

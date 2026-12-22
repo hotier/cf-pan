@@ -45,34 +45,44 @@ export function encodePath(p: string): string {
   return p.split("/").map(encodeURIComponent).join("/");
 }
 
-export type FileKind = "folder" | "image" | "video" | "audio" | "text" | "pdf" | "archive" | "code" | "other";
+export type FileKind = "folder" | "image" | "video" | "audio" | "text" | "pdf" | "sheet" | "archive" | "code" | "other";
 
 const EXT_KIND: Record<string, FileKind> = {};
 const register = (kind: FileKind, exts: string) => exts.split(" ").forEach((e) => (EXT_KIND[e] = kind));
-register("image", "png jpg jpeg gif webp svg bmp ico avif");
+register("image", "png jpg jpeg gif webp svg bmp ico avif heic");
 register("video", "mp4 webm mkv mov m4v ogv");
 register("audio", "mp3 flac wav ogg m4a aac opus");
 register("text", "txt md markdown log csv ini conf toml yaml yml");
 register("code", "js mjs ts tsx jsx json html htm css xml sh py go rs java c cpp h rb php sql");
 register("pdf", "pdf");
+register("sheet", "xls xlsx xlsm");
 register("archive", "zip gz tar 7z rar xz bz2 zst");
+
+const SHEET_MIMES = new Set([
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-excel.sheet.macroenabled.12",
+]);
 
 export function fileKind(item: { name: string; isDir: boolean; mime?: string }): FileKind {
   if (item.isDir) return "folder";
-  const ext = item.name.slice(item.name.lastIndexOf(".") + 1).toLowerCase();
+  // Only treat the part after the last dot as an extension (a file literally named "gif" is not an image).
+  const dot = item.name.lastIndexOf(".");
+  const ext = dot > 0 ? item.name.slice(dot + 1).toLowerCase() : "";
   const byExt = EXT_KIND[ext];
   if (byExt) return byExt;
-  const m = item.mime ?? "";
+  const m = (item.mime ?? "").toLowerCase();
   if (m.startsWith("image/")) return "image";
   if (m.startsWith("video/")) return "video";
   if (m.startsWith("audio/")) return "audio";
   if (m.startsWith("text/")) return "text";
   if (m === "application/pdf") return "pdf";
+  if (SHEET_MIMES.has(m)) return "sheet";
   return "other";
 }
 
 /** Kinds the preview dialog can render. */
-export const PREVIEWABLE: ReadonlySet<FileKind> = new Set(["image", "video", "audio", "text", "code", "pdf"]);
+export const PREVIEWABLE: ReadonlySet<FileKind> = new Set(["image", "video", "audio", "text", "code", "pdf", "sheet"]);
 
 /** Append a query flag to a (possibly already parameterised) URL. */
 export function withQuery(url: string, key: string, value: string): string {

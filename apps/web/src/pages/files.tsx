@@ -31,7 +31,7 @@ import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAuth } from "@/hooks/use-auth";
 import { api, errorMessage } from "@/lib/api";
-import { PREVIEWABLE, absoluteUrl, encodePath, fileKind, joinPath, parentPath, withQuery } from "@/lib/format";
+import { absoluteUrl, encodePath, joinPath, parentPath, withQuery } from "@/lib/format";
 import { listKey } from "@/lib/query";
 import type { FileItem } from "@/lib/types";
 import { enqueueUploads } from "@/lib/upload";
@@ -102,8 +102,9 @@ export function FilesPage() {
 
   const open = (item: FileItem) => {
     if (item.isDir) return goto(item.path);
-    if (PREVIEWABLE.has(fileKind(item)) && item.url) return setDialog({ type: "preview", item });
-    if (item.url) window.location.href = withQuery(item.url, "dl", "1");
+    // Opening never downloads on its own: the preview dialog explains when a type
+    // can't be previewed, and downloading is only done from the explicit download actions.
+    if (item.url) setDialog({ type: "preview", item });
   };
 
   const actionsFor = (item: FileItem): FileAction[] => {

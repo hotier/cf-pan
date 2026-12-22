@@ -36,17 +36,24 @@ export function encodePath(p: string): string {
 }
 
 const MIME: Record<string, string> = {
-  txt: "text/plain", md: "text/markdown", html: "text/html", htm: "text/html", css: "text/css",
-  js: "text/javascript", mjs: "text/javascript", json: "application/json", xml: "application/xml",
-  csv: "text/csv", yaml: "text/yaml", yml: "text/yaml", log: "text/plain", ts: "text/plain",
+  txt: "text/plain", md: "text/markdown", markdown: "text/markdown", html: "text/html", htm: "text/html",
+  css: "text/css", js: "text/javascript", mjs: "text/javascript", jsx: "text/javascript", ts: "text/plain",
+  tsx: "text/plain", json: "application/json", xml: "application/xml", csv: "text/csv", yaml: "text/yaml",
+  yml: "text/yaml", toml: "text/plain", ini: "text/plain", conf: "text/plain", log: "text/plain",
+  sh: "text/plain", py: "text/plain", go: "text/plain", rs: "text/plain", java: "text/plain", c: "text/plain",
+  h: "text/plain", cpp: "text/plain", rb: "text/plain", php: "text/plain", sql: "text/plain",
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
   svg: "image/svg+xml", ico: "image/x-icon", bmp: "image/bmp", avif: "image/avif", heic: "image/heic",
-  mp4: "video/mp4", webm: "video/webm", mkv: "video/x-matroska", mov: "video/quicktime", m3u8: "application/vnd.apple.mpegurl",
+  mp4: "video/mp4", webm: "video/webm", mkv: "video/x-matroska", mov: "video/quicktime", m4v: "video/x-m4v",
+  ogv: "video/ogg", m3u8: "application/vnd.apple.mpegurl",
   mp3: "audio/mpeg", flac: "audio/flac", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", aac: "audio/aac",
+  opus: "audio/ogg",
   pdf: "application/pdf", zip: "application/zip", gz: "application/gzip", tar: "application/x-tar",
   "7z": "application/x-7z-compressed", rar: "application/vnd.rar", apk: "application/vnd.android.package-archive",
   doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  xlsm: "application/vnd.ms-excel.sheet.macroEnabled.12", xlsb: "application/vnd.ms-excel.sheet.binary.macroEnabled.12",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
   ppt: "application/vnd.ms-powerpoint", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   wasm: "application/wasm",
 };

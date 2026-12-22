@@ -29,6 +29,18 @@ function disposition(name: string, attachment: boolean) {
 
 const PASS_HEADERS = ["content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified"];
 
+/** Placeholder content types that tell the browser nothing; prefer our extension-based guess. */
+const GENERIC_TYPES = new Set([
+  "",
+  "application/octet-stream",
+  "binary/octet-stream",
+  "application/binary",
+  "application/download",
+  "application/force-download",
+  "application/unknown",
+]);
+const genericType = (t: string | null | undefined) => GENERIC_TYPES.has((t ?? "").split(";")[0].trim().toLowerCase());
+
 /** GET /d/<real path>?sign=… */
 export async function download(c: Context<AppEnv>) {
   // Decode the raw URL once (c.req.path is already decodeURI'd; decoding again breaks names with "%").
@@ -42,7 +54,14 @@ export async function download(c: Context<AppEnv>) {
     const base = normalizePath(user.basePath);
     if (base !== "/" && real !== base && !real.startsWith(base + "/")) throw forbidden();
   }
-  return serveFile(c.req.raw, c.env, real, { attachment: c.req.query("dl") === "1" });
+  // `proxy=1` forces the Worker to stream the bytes so the response headers we set —
+  // content-type, inline disposition, CSP — always apply, even on mounts configured for
+  // 302 redirects. Used by the previewer (always for pdf/text/sheets, as a fallback for
+  // media that fails to load directly).
+  return serveFile(c.req.raw, c.env, real, {
+    attachment: c.req.query("dl") === "1",
+    forceProxy: c.req.query("proxy") === "1",
+  });
 }
 
 export interface ServeOptions {
@@ -88,13 +107,14 @@ export async function serveFile(req: Request, env: AppEnv["Bindings"], real: str
       const v = res.headers.get(h);
       if (v) headers.set(h, v);
     }
-    if (!res.headers.get("content-type") || res.headers.get("content-type") === "application/octet-stream") {
-      headers.set("content-type", entry.mime ?? "application/octet-stream");
-    }
+    const upstreamType = res.headers.get("content-type");
+    if (genericType(upstreamType)) headers.set("content-type", entry.mime ?? "application/octet-stream");
+    else headers.set("content-type", upstreamType!);
     return new Response(res.body, { status: res.status, headers });
   }
 
-  headers.set("content-type", link.contentType ?? entry.mime ?? "application/octet-stream");
+  const bodyType = genericType(link.contentType) ? entry.mime : link.contentType;
+  headers.set("content-type", bodyType ?? "application/octet-stream");
   if (link.etag) headers.set("etag", link.etag);
   const total = link.size ?? stat.size;
   if (link.range) {
