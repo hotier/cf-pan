@@ -5,10 +5,13 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { installChunkReload } from "@/lib/chunk-error";
 import { useLang } from "@/lib/i18n";
 import { queryClient } from "@/lib/query";
 import { router } from "./router";
 import "./index.css";
+
+installChunkReload();
 
 /** Remounts the tree when the language changes, so every t() call re-evaluates. */
 function LangRoot({ children }: { children: ReactNode }) {
