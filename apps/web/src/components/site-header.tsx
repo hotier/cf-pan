@@ -4,7 +4,6 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { SiteLogo } from "@/components/site-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { TruncatedText } from "@/components/ui/truncated-text";
 import { useAuth } from "@/hooks/use-auth";
 
 /** Shared top bar used by the authenticated app shell and public share pages. */
@@ -13,10 +12,14 @@ export function SiteHeader({ showSidebarTrigger = false, children }: { showSideb
   return (
     <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur">
       {showSidebarTrigger && <SidebarTrigger />}
-      {!showSidebarTrigger && <SiteLogo className="size-7" />}
-      <Link to="/" className="min-w-0 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
-        <TruncatedText text={info?.siteTitle || "cf-pan"} />
-      </Link>
+      {!showSidebarTrigger && (
+        <>
+          <SiteLogo className="size-7" />
+          <Link to="/" className="shrink-0 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+            {info?.siteTitle || "cf-pan"}
+          </Link>
+        </>
+      )}
       <div className="ml-auto flex items-center gap-1">
         {children}
         <LanguageToggle />
