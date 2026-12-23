@@ -70,7 +70,7 @@ export function SharesPage() {
                         <FileIcon item={s} className="size-5 shrink-0" />
                         <div className="min-w-0">
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <TruncatedText text={s.name} className="block min-w-0 truncate font-medium" />
+                            <TruncatedText text={s.name} preserveExtension className="min-w-0 font-medium" />
                             {s.hasPassword && (
                               <Tooltip>
                                 <TooltipTrigger asChild>
@@ -80,12 +80,12 @@ export function SharesPage() {
                               </Tooltip>
                             )}
                           </div>
-                          <TruncatedText text={s.path} className="block truncate text-xs text-muted-foreground" />
+                          <TruncatedText text={s.path} className="text-xs text-muted-foreground" />
                         </div>
                       </div>
                     </TableCell>
                     <TableCell className="hidden text-muted-foreground lg:table-cell">
-                      <TruncatedText text={s.creator} className="block truncate" />
+                      <TruncatedText text={s.creator} className="w-full" />
                     </TableCell>
                     <TableCell className="hidden text-muted-foreground tabular-nums xl:table-cell">{formatDate(s.createdAt)}</TableCell>
                     <TableCell className="hidden text-muted-foreground tabular-nums md:table-cell">

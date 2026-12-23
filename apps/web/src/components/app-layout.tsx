@@ -5,6 +5,7 @@ import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { TwoFactorDialog } from "@/components/two-factor-dialog";
 import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
+import { TruncatedText } from "@/components/ui/truncated-text";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -92,8 +93,8 @@ function UserMenu() {
                 {user.username.slice(0, 1)}
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
-                <span className="truncate font-medium">{user.username}</span>
-                <span className="truncate text-xs text-muted-foreground">{user.role === "admin" ? t("管理员") : t("用户")}</span>
+                <TruncatedText text={user.username} className="font-medium" />
+                <TruncatedText text={user.role === "admin" ? t("管理员") : t("用户")} className="text-xs text-muted-foreground" />
               </div>
               <ChevronsUpDown className="ml-auto size-4 group-data-[collapsible=icon]:hidden" />
             </SidebarMenuButton>
@@ -156,7 +157,7 @@ export function AppLayout() {
                   <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-orange-500 text-white">
                     <Cloud className="size-4" />
                   </div>
-                  <span className="truncate font-semibold group-data-[collapsible=icon]:hidden">{info?.siteTitle || "cf-pan"}</span>
+                  <TruncatedText text={info?.siteTitle || "cf-pan"} className="min-w-0 flex-1 font-semibold group-data-[collapsible=icon]:hidden" />
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>

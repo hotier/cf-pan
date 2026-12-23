@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/compon
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { TruncatedText } from "@/components/ui/truncated-text";
 import { cn } from "@/lib/utils";
 import { fileKind, formatDate, formatSize } from "@/lib/format";
 import type { FileItem } from "@/lib/types";
@@ -165,7 +166,7 @@ function ListView({ items, sort, onSortChange, onOpen, actionsFor, selection }: 
                     onClick={() => onOpen(item)}
                   >
                     <FileIcon item={item} className="size-5 shrink-0" />
-                    <span className="truncate" title={item.name}>{item.name}</span>
+                    <TruncatedText text={item.name} preserveExtension={!item.isDir} className="min-w-0 flex-1" />
                   </button>
                 </TableCell>
                 <TableCell className="hidden text-muted-foreground tabular-nums sm:table-cell">
@@ -219,9 +220,12 @@ function GridView({ items, onOpen, actionsFor, selection }: Props & { items: Fil
                     <FileIcon item={item} className="size-12" />
                   )}
                 </div>
-                <span className="line-clamp-2 w-full text-center text-xs break-all" title={item.name}>
-                  {item.name}
-                </span>
+                <TruncatedText
+                  text={item.name}
+                  preserveExtension={!item.isDir}
+                  lines={2}
+                  className="w-full text-center text-xs leading-4"
+                />
               </button>
             </div>
           </WithContextMenu>

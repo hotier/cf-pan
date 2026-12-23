@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { TruncatedText } from "@/components/ui/truncated-text";
 import { formatSize } from "@/lib/format";
 import { cancelUpload, clearFinishedUploads, useUploads, type UploadTask } from "@/lib/upload";
 import { t } from "@/lib/i18n";
@@ -78,9 +79,7 @@ export function UploadPanel() {
                 <li key={task.id} className="grid gap-1.5 px-3 py-2">
                   <div className="flex items-center gap-2 text-sm">
                     <StatusIcon task={task} />
-                    <span className="min-w-0 flex-1 truncate" title={task.file.name}>
-                      {task.file.name}
-                    </span>
+                    <TruncatedText text={task.file.name} preserveExtension className="min-w-0 flex-1" />
                     {(task.status === "pending" || task.status === "uploading") && (
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -94,9 +93,11 @@ export function UploadPanel() {
                   </div>
                   {task.status === "uploading" && <Progress value={pct} className="h-1.5" />}
                   <div className="flex justify-between text-xs text-muted-foreground">
-                    <span className={task.status === "error" ? "truncate text-destructive" : undefined} title={task.error}>
-                      {task.status === "error" ? task.error : statusText(task.status)}
-                    </span>
+                    {task.status === "error" ? (
+                      <TruncatedText text={task.error ?? ""} className="min-w-0 flex-1 text-destructive" />
+                    ) : (
+                      <span className="min-w-0 flex-1">{statusText(task.status)}</span>
+                    )}
                     <span className="shrink-0 tabular-nums">
                       {task.status === "uploading" ? `${formatSize(task.loaded)} / ` : ""}
                       {formatSize(task.file.size)}

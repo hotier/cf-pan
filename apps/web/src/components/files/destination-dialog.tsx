@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TruncatedText } from "@/components/ui/truncated-text";
 import { api } from "@/lib/api";
 import { parentPath } from "@/lib/format";
 import { listKey } from "@/lib/query";
@@ -61,7 +62,7 @@ export function DestinationDialog({ open, title, confirmLabel, startPath, pendin
                     onClick={() => setPath(d.path)}
                   >
                     <FileIcon item={d} className="size-4 shrink-0" />
-                    <span className="truncate">{d.name}</span>
+                    <TruncatedText text={d.name} className="min-w-0 flex-1" />
                   </button>
                 ))}
             {!isPending && dirs.length === 0 && <p className="p-4 text-center text-sm text-muted-foreground">{t("没有子文件夹")}</p>}
