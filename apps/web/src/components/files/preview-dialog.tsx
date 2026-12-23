@@ -685,6 +685,16 @@ export function PreviewBody({ item }: { item: FileItem }) {
   }
 }
 
+/** Starts the open transition from inside the portal, after its content is in the DOM. */
+function PreviewOpenFlip({ origin, itemPath }: { origin: PreviewOrigin; itemPath: string }) {
+  useLayoutEffect(() => {
+    if (origin.itemPath !== itemPath) return;
+    const stage = document.querySelector<HTMLElement>("[data-preview-image-stage]");
+    playPreviewOpenFlip(origin, stage);
+  }, [origin, itemPath]);
+  return null;
+}
+
 export function PreviewDialog({
   item,
   origin,
@@ -704,8 +714,6 @@ export function PreviewDialog({
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
-  const originRef = useRef(origin);
-  originRef.current = origin;
   const itemPath = item?.path ?? null;
 
   useEffect(() => {
@@ -713,14 +721,6 @@ export function PreviewDialog({
     setName(item?.name ?? "");
     setPending(false);
   }, [item?.path]);
-
-  useLayoutEffect(() => {
-    if (!itemPath) return;
-    const captured = originRef.current;
-    if (!captured || captured.itemPath !== itemPath) return;
-    const stage = document.querySelector<HTMLElement>("[data-preview-image-stage]");
-    playPreviewOpenFlip(captured, stage);
-  }, [itemPath]);
 
   const trimmed = name.trim();
   const invalid = !trimmed || /[/\\]/.test(trimmed);
@@ -755,6 +755,7 @@ export function PreviewDialog({
         disableCloseAnimation={instantClose}
         className="grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-h-[calc(100dvh-4rem)] sm:max-w-4xl"
       >
+        {origin && itemPath && <PreviewOpenFlip origin={origin} itemPath={itemPath} />}
         {item?.url && (
           <>
             <DialogHeader className="gap-0 pr-8">
