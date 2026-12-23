@@ -1,0 +1,259 @@
+/**
+ * Lightweight shared-element transition for image previews.
+ *
+ * A clone of the grid thumbnail flies from the clicked card to the preview stage
+ * (and back on close). The real preview keeps its own decode + opacity crossfade,
+ * so this layer never blocks loading and simply stays out of the way when motion is
+ * reduced or the endpoints aren't measurable.
+ */
+
+export interface FlipRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface PreviewOrigin {
+  id: number;
+  itemPath: string;
+  rect: FlipRect;
+  src: string;
+  /** The grid thumbnail; stays mounted under the preview dialog and moves with sorting. */
+  element: HTMLElement | null;
+}
+
+const ENTER_MS = 340;
+const LEAVE_MS = 300;
+const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+const IMAGE_SELECTOR = "[data-preview-image-main]";
+const THUMB_SELECTOR = "[data-preview-image-thumb]";
+const STAGE_SELECTOR = "[data-preview-image-stage]";
+
+let nextOriginId = 1;
+let activeCleanup: (() => void) | null = null;
+const preloadedImages = new Set<string>();
+const pendingPreloads = new Map<string, number>();
+
+function canAnimate(): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined") return false;
+  return !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+function toRect(rect: DOMRect): FlipRect {
+  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+}
+
+function isUsableRect(rect: FlipRect): boolean {
+  return (
+    Number.isFinite(rect.left) &&
+    Number.isFinite(rect.top) &&
+    Number.isFinite(rect.width) &&
+    Number.isFinite(rect.height) &&
+    rect.width > 1 &&
+    rect.height > 1
+  );
+}
+
+function intersectsViewport(rect: FlipRect): boolean {
+  return (
+    isUsableRect(rect) &&
+    rect.left < window.innerWidth &&
+    rect.left + rect.width > 0 &&
+    rect.top < window.innerHeight &&
+    rect.top + rect.height > 0
+  );
+}
+
+export function rectOf(el: Element): FlipRect {
+  return toRect(el.getBoundingClientRect());
+}
+
+/** Capture the clicked grid thumbnail as the source of a preview transition. */
+export function createPreviewOrigin(itemPath: string, source?: HTMLElement | null): PreviewOrigin | null {
+  if (!source) return null;
+  const img = source instanceof HTMLImageElement ? source : source.querySelector<HTMLImageElement>("img");
+  if (!img) return null;
+  const rect = rectOf(img);
+  const src = img.currentSrc || img.src;
+  if (!isUsableRect(rect) || !src) return null;
+  return { id: nextOriginId++, itemPath, rect, src, element: img };
+}
+
+/**
+ * Final on-screen rect of `child`, even while the dialog's own zoom-in animation is
+ * still running. Scaling happens around the dialog center, so undo it via the
+ * rendered/offset size ratio.
+ */
+function finalRectOf(child: Element, transformedAncestor?: Element | null): FlipRect {
+  const rect = rectOf(child);
+  const ancestor = transformedAncestor ?? child.closest<HTMLElement>('[data-slot="dialog-content"]');
+  if (!ancestor || !(ancestor instanceof HTMLElement)) return rect;
+  const outer = rectOf(ancestor);
+  const ow = ancestor.offsetWidth;
+  const oh = ancestor.offsetHeight;
+  if (!ow || !oh) return rect;
+  const sx = outer.width / ow;
+  const sy = outer.height / oh;
+  if (!Number.isFinite(sx) || !Number.isFinite(sy) || sx <= 0 || sy <= 0) return rect;
+  if (Math.abs(sx - 1) < 0.002 && Math.abs(sy - 1) < 0.002) return rect;
+  const cx = outer.left + outer.width / 2;
+  const cy = outer.top + outer.height / 2;
+  return {
+    left: cx + (rect.left - cx) / sx,
+    top: cy + (rect.top - cy) / sy,
+    width: rect.width / sx,
+    height: rect.height / sy,
+  };
+}
+
+function cancelActiveFlip() {
+  activeCleanup?.();
+  activeCleanup = null;
+}
+
+function playFlip({
+  from,
+  to,
+  src,
+  fit,
+  duration,
+  fadeOut,
+}: {
+  from: FlipRect;
+  to: FlipRect;
+  src: string;
+  fit: "cover" | "contain";
+  duration: number;
+  fadeOut: number;
+}) {
+  if (!canAnimate() || !src || !isUsableRect(from) || !isUsableRect(to)) return;
+  cancelActiveFlip();
+
+  const layer = document.createElement("div");
+  layer.setAttribute("data-preview-flip", "");
+  layer.setAttribute("aria-hidden", "true");
+  Object.assign(layer.style, {
+    position: "fixed",
+    left: `${from.left}px`,
+    top: `${from.top}px`,
+    width: `${from.width}px`,
+    height: `${from.height}px`,
+    zIndex: "80",
+    pointerEvents: "none",
+    overflow: "hidden",
+    borderRadius: "var(--radius-lg, var(--radius, 0.625rem))",
+    background: "color-mix(in oklab, var(--muted, #f5f5f5) 40%, transparent)",
+    willChange: "left, top, width, height, opacity",
+    opacity: "1",
+  });
+
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = "";
+  img.draggable = false;
+  img.decoding = "async";
+  Object.assign(img.style, {
+    position: "absolute",
+    inset: "0",
+    width: "100%",
+    height: "100%",
+    objectFit: fit,
+    objectPosition: "center",
+    userSelect: "none",
+    pointerEvents: "none",
+  });
+  layer.appendChild(img);
+  document.body.appendChild(layer);
+
+  // Commit the starting geometry before enabling transitions.
+  void layer.offsetWidth;
+  const transitions = [
+    `left ${duration}ms ${EASE}`,
+    `top ${duration}ms ${EASE}`,
+    `width ${duration}ms ${EASE}`,
+    `height ${duration}ms ${EASE}`,
+  ];
+  if (fadeOut > 0) {
+    const fade = Math.min(fadeOut, duration);
+    transitions.push(`opacity ${fade}ms ease-out ${Math.max(0, duration - fade)}ms`);
+  }
+  layer.style.transition = transitions.join(", ");
+  layer.style.left = `${to.left}px`;
+  layer.style.top = `${to.top}px`;
+  layer.style.width = `${to.width}px`;
+  layer.style.height = `${to.height}px`;
+  if (fadeOut > 0) layer.style.opacity = "0";
+
+  let timer = 0;
+  let finished = false;
+  const cleanup = () => {
+    if (finished) return;
+    finished = true;
+    window.clearTimeout(timer);
+    layer.removeEventListener("transitionend", onEnd);
+    layer.remove();
+    if (activeCleanup === cleanup) activeCleanup = null;
+  };
+  const onEnd = (e: TransitionEvent) => {
+    if (e.target === layer && e.propertyName === "left") cleanup();
+  };
+  layer.addEventListener("transitionend", onEnd);
+  timer = window.setTimeout(cleanup, duration + 100);
+  activeCleanup = cleanup;
+}
+
+/** Grid thumbnail → preview stage. */
+export function playPreviewOpenFlip(origin: PreviewOrigin | null | undefined, stage: Element | null | undefined): boolean {
+  if (!origin || !stage || !canAnimate()) return false;
+  const to = finalRectOf(stage);
+  if (!intersectsViewport(origin.rect) || !intersectsViewport(to)) return false;
+  playFlip({ from: origin.rect, to, src: origin.src, fit: "cover", duration: ENTER_MS, fadeOut: 140 });
+  return true;
+}
+
+function stageImageForClose(stage: HTMLElement, fallback: string): string {
+  const loaded = stage.dataset.previewImageLoaded === "1";
+  const main = stage.querySelector<HTMLImageElement>(IMAGE_SELECTOR);
+  if (loaded && main) return main.currentSrc || main.src || fallback;
+  const thumb = stage.querySelector<HTMLImageElement>(THUMB_SELECTOR);
+  return thumb?.currentSrc || thumb?.src || fallback;
+}
+
+/** Preview stage → grid thumbnail, for closing the preview. */
+export function playPreviewReturnFlip(origin: PreviewOrigin | null | undefined): boolean {
+  if (!origin || !canAnimate()) return false;
+  const stage = document.querySelector<HTMLElement>(STAGE_SELECTOR);
+  if (!stage) return false;
+  const from = rectOf(stage);
+  const to = origin.element?.isConnected ? rectOf(origin.element) : origin.rect;
+  if (!intersectsViewport(from) || !intersectsViewport(to)) return false;
+  const src = stageImageForClose(stage, origin.src);
+  playFlip({ from, to, src, fit: "contain", duration: LEAVE_MS, fadeOut: 100 });
+  return true;
+}
+
+/** Preload an image after hover intent; the returned function cancels the pending timer. */
+export function preloadImage(url: string, delay = 100): () => void {
+  if (typeof window === "undefined" || !url) return () => {};
+  if (preloadedImages.has(url) || pendingPreloads.has(url)) return () => {};
+  const timer = window.setTimeout(() => {
+    pendingPreloads.delete(url);
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      preloadedImages.add(url);
+      void img.decode?.().catch(() => {});
+    };
+    img.onerror = () => {
+      preloadedImages.delete(url);
+    };
+    img.src = url;
+  }, delay);
+  pendingPreloads.set(url, timer);
+  return () => {
+    if (pendingPreloads.get(url) !== timer) return;
+    window.clearTimeout(timer);
+    pendingPreloads.delete(url);
+  };
+}

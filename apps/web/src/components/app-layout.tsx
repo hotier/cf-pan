@@ -156,7 +156,9 @@ export function AppLayout() {
               <SidebarMenuButton size="lg" asChild tooltip={info?.siteTitle || "cf-pan"}>
                 <Link to="/files">
                   <SiteLogo className="size-8" />
-                  <TruncatedText text={info?.siteTitle || "cf-pan"} className="min-w-0 flex-1 font-semibold group-data-[collapsible=icon]:hidden" />
+                  <div className="min-w-0 flex-1 leading-tight font-semibold break-words group-data-[collapsible=icon]:hidden">
+                    {info?.siteTitle || "cf-pan"}
+                  </div>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
