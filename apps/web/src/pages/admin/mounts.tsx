@@ -16,6 +16,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { TruncatedText } from "@/components/ui/truncated-text";
 import { api, errorMessage } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import type { Mount, MountInput } from "@/lib/types";
@@ -129,8 +130,10 @@ export function MountsPage() {
                   <TableCell className="hidden text-muted-foreground md:table-cell">
                     {m.downloadMode === "proxy" ? t("代理") : m.downloadMode === "redirect" ? t("重定向") : t("默认")}
                   </TableCell>
-                  <TableCell className="hidden max-w-48 truncate text-muted-foreground lg:table-cell" title={m.remark}>
-                    {m.remark}
+                  <TableCell className="hidden text-muted-foreground lg:table-cell">
+                    <div className="max-w-48">
+                      <TruncatedText text={m.remark ?? ""} />
+                    </div>
                   </TableCell>
                   <TableCell>
                     <DropdownMenu>

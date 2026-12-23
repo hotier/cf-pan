@@ -14,6 +14,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TruncatedText } from "@/components/ui/truncated-text";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { formatDate, withQuery } from "@/lib/format";
 import { t } from "@/lib/i18n";
@@ -120,7 +121,9 @@ function SharedFilePreview({ item, expiresAt, onBack }: { item: FileItem; expire
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-2">
-              <h1 className="truncate text-lg font-semibold tracking-tight" title={item.name}>{item.name}</h1>
+              <h1 className="min-w-0 text-lg font-semibold tracking-tight">
+                <TruncatedText text={item.name} preserveExtension className="w-full" />
+              </h1>
               {expiresAt && <ExpiryBadge expiresAt={expiresAt} />}
             </div>
           </div>

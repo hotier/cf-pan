@@ -45,7 +45,7 @@ export function encodePath(p: string): string {
   return p.split("/").map(encodeURIComponent).join("/");
 }
 
-export type FileKind = "folder" | "image" | "video" | "audio" | "text" | "pdf" | "sheet" | "archive" | "code" | "other";
+export type FileKind = "folder" | "image" | "video" | "audio" | "text" | "pdf" | "docx" | "pptx" | "sheet" | "archive" | "code" | "other";
 
 const EXT_KIND: Record<string, FileKind> = {};
 const register = (kind: FileKind, exts: string) => exts.split(" ").forEach((e) => (EXT_KIND[e] = kind));
@@ -55,6 +55,8 @@ register("audio", "mp3 flac wav ogg m4a aac opus");
 register("text", "txt md markdown log csv ini conf toml yaml yml");
 register("code", "js mjs ts tsx jsx json html htm css xml sh py go rs java c cpp h rb php sql");
 register("pdf", "pdf");
+register("docx", "docx");
+register("pptx", "pptx");
 register("sheet", "xls xlsx xlsm");
 register("archive", "zip gz tar 7z rar xz bz2 zst");
 
@@ -77,12 +79,14 @@ export function fileKind(item: { name: string; isDir: boolean; mime?: string }):
   if (m.startsWith("audio/")) return "audio";
   if (m.startsWith("text/")) return "text";
   if (m === "application/pdf") return "pdf";
+  if (m === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") return "docx";
+  if (m === "application/vnd.openxmlformats-officedocument.presentationml.presentation") return "pptx";
   if (SHEET_MIMES.has(m)) return "sheet";
   return "other";
 }
 
 /** Kinds the preview dialog can render. */
-export const PREVIEWABLE: ReadonlySet<FileKind> = new Set(["image", "video", "audio", "text", "code", "pdf", "sheet"]);
+export const PREVIEWABLE: ReadonlySet<FileKind> = new Set(["image", "video", "audio", "text", "code", "pdf", "docx", "pptx", "sheet"]);
 
 /** Append a query flag to a (possibly already parameterised) URL. */
 export function withQuery(url: string, key: string, value: string): string {

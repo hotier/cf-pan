@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { TruncatedText } from "@/components/ui/truncated-text";
 import { t } from "@/lib/i18n";
 import type { DriverManifest } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -53,7 +54,7 @@ export function DriverPicker({ drivers, value, onChange, disabled }: Props) {
                         }}
                       >
                         <CheckIcon className={cn(value === d.name ? "opacity-100" : "opacity-0")} />
-                        <span className="truncate">{d.displayName}</span>
+                        <TruncatedText text={d.displayName} className="min-w-0 flex-1" />
                         <span className="ml-auto flex shrink-0 gap-1">
                           {d.openlist?.slice(0, 2).map((o) => (
                             <Badge key={o} variant="secondary" className="font-mono text-[10px]">

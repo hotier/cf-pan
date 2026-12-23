@@ -43,6 +43,8 @@ const messages: Record<string, string> = {
   "文本": "Text",
   "代码": "Code",
   "PDF 文档": "PDF document",
+  "Word 文档": "Word document",
+  "演示文稿": "Presentation",
   "表格": "Spreadsheet",
   "压缩包": "Archive",
   "文件": "File",

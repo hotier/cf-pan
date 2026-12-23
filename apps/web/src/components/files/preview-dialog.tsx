@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, Download, Pencil, Share2, X } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { Check, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,6 +17,9 @@ import { t } from "@/lib/i18n";
 const TEXT_LIMIT = 1024 * 1024;
 /** Spreadsheets are parsed in the browser, so cap downloads at 20 MB. */
 const SHEET_LIMIT = 20 * 1024 * 1024;
+/** Office documents are parsed in the browser too. */
+const DOCX_LIMIT = 20 * 1024 * 1024;
+const PPTX_LIMIT = 30 * 1024 * 1024;
 
 function sheetErrorText(e: unknown): string {
   const code = e instanceof SpreadsheetError ? e.code : "corrupt";
@@ -156,6 +159,144 @@ function TextPreview({ url, size }: { url: string; size: number }) {
   );
 }
 
+function isMarkdown(item: FileItem): boolean {
+  const dot = item.name.lastIndexOf(".");
+  const ext = dot > 0 ? item.name.slice(dot + 1).toLowerCase() : "";
+  return ext === "md" || ext === "markdown" || (item.mime ?? "").toLowerCase() === "text/markdown";
+}
+
+const MARKDOWN_CLASS =
+  "max-h-[var(--preview-max-h)] overflow-auto rounded-lg border bg-card p-4 text-sm leading-relaxed break-words " +
+  "[&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_h1]:mb-3 [&_h1]:mt-5 [&_h1]:text-2xl [&_h1]:font-semibold [&_h1]:tracking-tight " +
+  "[&_h2]:mb-2 [&_h2]:mt-4 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mb-2 [&_h3]:mt-3 [&_h3]:text-base [&_h3]:font-semibold " +
+  "[&_p]:my-2 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-0.5 " +
+  "[&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground " +
+  "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs " +
+  "[&_pre]:my-3 [&_pre]:overflow-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:text-xs [&_pre_code]:bg-transparent [&_pre_code]:p-0 " +
+  "[&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_table]:text-xs [&_th]:border [&_th]:bg-muted [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_td]:border [&_td]:px-2 [&_td]:py-1 " +
+  "[&_img]:max-w-full [&_img]:rounded [&_hr]:my-4 [&_hr]:border-border";
+
+function MarkdownPreview({ url, size }: { url: string; size: number }) {
+  const { data, isPending, error } = useQuery({
+    queryKey: ["preview-markdown", url],
+    queryFn: async () => {
+      const res = await fetch(url, { headers: size > TEXT_LIMIT ? { Range: `bytes=0-${TEXT_LIMIT - 1}` } : {} });
+      if (!res.ok && res.status !== 206) throw new Error(`HTTP ${res.status}`);
+      const bytes = await readPrefix(res, TEXT_LIMIT);
+      const [{ marked }, { default: DOMPurify }] = await Promise.all([import("marked"), import("dompurify")]);
+      const html = await marked.parse(new TextDecoder().decode(bytes), { gfm: true, breaks: true });
+      return DOMPurify.sanitize(html);
+    },
+    staleTime: Infinity,
+  });
+  if (isPending) return <Skeleton className="h-[min(60vh,var(--preview-max-h))] w-full" />;
+  if (error) return <p className="text-sm text-destructive">{t("无法加载文件内容：{error}", { error: error.message })}</p>;
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className={MARKDOWN_CLASS} dangerouslySetInnerHTML={{ __html: data }} />
+      {size > TEXT_LIMIT && <p className="text-xs text-muted-foreground">{t("文件过大，仅显示前 1 MB")}</p>}
+    </div>
+  );
+}
+
+function DocxPreview({ url, size }: { url: string; size: number }) {
+  const tooLarge = size > DOCX_LIMIT;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [renderError, setRenderError] = useState<string | null>(null);
+  const { data, isPending, error } = useQuery({
+    queryKey: ["preview-docx", url],
+    enabled: !tooLarge,
+    queryFn: async () => {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.arrayBuffer();
+    },
+    staleTime: Infinity,
+  });
+
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el || !data) return;
+    let cancelled = false;
+    setRenderError(null);
+    el.innerHTML = "";
+    import("docx-preview")
+      .then(({ renderAsync }) =>
+        renderAsync(data, el, undefined, { inWrapper: true, breakPages: true, ignoreHeight: true, useBase64URL: true }),
+      )
+      .catch((e) => {
+        if (!cancelled) setRenderError(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      cancelled = true;
+      el.innerHTML = "";
+    };
+  }, [data]);
+
+  if (tooLarge) return <p className="py-10 text-center text-sm text-muted-foreground">{t("文件过大，无法预览")}</p>;
+  if (isPending) return <Skeleton className="h-[min(60vh,var(--preview-max-h))] w-full" />;
+  if (error) return <p className="text-sm text-destructive">{t("无法加载文件内容：{error}", { error: error.message })}</p>;
+  if (renderError) return <p className="text-sm text-destructive">{t("无法加载文件内容：{error}", { error: renderError })}</p>;
+  return (
+    <div
+      ref={bodyRef}
+      className="max-h-[var(--preview-max-h)] overflow-auto rounded-lg border bg-muted/30 p-2 [&_.docx-wrapper]:!bg-transparent [&_.docx-wrapper]:!p-0"
+    />
+  );
+}
+
+function PptxPreview({ url, size }: { url: string; size: number }) {
+  const tooLarge = size > PPTX_LIMIT;
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [renderError, setRenderError] = useState<string | null>(null);
+  const { data, isPending, error } = useQuery({
+    queryKey: ["preview-pptx", url],
+    enabled: !tooLarge,
+    queryFn: async () => {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.arrayBuffer();
+    },
+    staleTime: Infinity,
+  });
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host || !data) return;
+    let cancelled = false;
+    let previewer: ReturnType<typeof import("pptx-preview")["init"]> | undefined;
+    setRenderError(null);
+    host.innerHTML = "";
+    const width = Math.min(960, Math.max(320, (host.clientWidth || 960) - 16));
+    const height = Math.round((width * 9) / 16);
+    import("pptx-preview")
+      .then(async ({ init }) => {
+        if (cancelled) return;
+        previewer = init(host, { width, height, mode: "list" });
+        await previewer.preview(data);
+      })
+      .catch((e) => {
+        if (!cancelled) setRenderError(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      cancelled = true;
+      try {
+        previewer?.destroy();
+      } catch {
+        // Already torn down by the renderer.
+      }
+      previewer = undefined;
+      host.innerHTML = "";
+    };
+  }, [data]);
+
+  if (tooLarge) return <p className="py-10 text-center text-sm text-muted-foreground">{t("文件过大，无法预览")}</p>;
+  if (isPending) return <Skeleton className="h-[min(60vh,var(--preview-max-h))] w-full" />;
+  if (error) return <p className="text-sm text-destructive">{t("无法加载文件内容：{error}", { error: error.message })}</p>;
+  if (renderError) return <p className="text-sm text-destructive">{t("无法加载文件内容：{error}", { error: renderError })}</p>;
+  return <div ref={hostRef} className="max-h-[var(--preview-max-h)] overflow-auto rounded-lg border bg-muted/30 p-2" />;
+}
+
 /**
  * Images, audio and video usually work via a direct 302 to the upstream storage, which keeps
  * large media off the Worker. Only if that fails (upstream needs headers, serves a generic
@@ -196,6 +337,10 @@ function kindLabel(kind: FileKind): string {
       return t("代码");
     case "pdf":
       return t("PDF 文档");
+    case "docx":
+      return t("Word 文档");
+    case "pptx":
+      return t("演示文稿");
     case "sheet":
       return t("表格");
     case "archive":
@@ -230,59 +375,70 @@ export function FileInfo({
   const modified = formatDate(item.modified);
   const created = formatDate(item.created);
   const hasActions = showDownload || onShare || onRename;
+  const hasPath = !!item.path && item.path !== "/";
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
         <dt className="text-muted-foreground">{t("类型")}</dt>
         <dd className="min-w-0">
-          <TruncatedText text={type} className="block truncate" />
+          <TruncatedText text={type} className="w-full" />
         </dd>
         <dt className="text-muted-foreground">{t("大小")}</dt>
         <dd className="min-w-0">
-          <TruncatedText text={size} className="block truncate" />
+          <TruncatedText text={size} className="w-full" />
         </dd>
         <dt className="text-muted-foreground">{t("修改时间")}</dt>
         <dd className="min-w-0">
-          <TruncatedText text={modified} className="block truncate" />
+          <TruncatedText text={modified} className="w-full" />
         </dd>
         <dt className="text-muted-foreground">{t("创建时间")}</dt>
         <dd className="min-w-0">
-          <TruncatedText text={created} className="block truncate" />
+          <TruncatedText text={created} className="w-full" />
         </dd>
-      </dl>
-      {(item.path && item.path !== "/") || hasActions ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-t pt-2.5">
-          {item.path && item.path !== "/" && (
-            <dl className="flex min-w-0 flex-1 items-baseline gap-x-4">
-              <dt className="shrink-0 text-muted-foreground">{t("路径")}</dt>
-              <dd className="min-w-0 flex-1">
-                <TruncatedText text={item.path} className="block truncate" />
-              </dd>
-            </dl>
-          )}
-          {hasActions && (
-            <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
-              {showDownload && (
-                <Button variant="outline" size="sm" asChild>
-                  <a href={withQuery(item.url!, "dl", "1")}>
-                    <Download /> {t("下载")}
+        {hasPath && (
+          <>
+            <dt className="text-muted-foreground">{t("路径")}</dt>
+            <dd className="min-w-0">
+              <TruncatedText text={item.path!} className="w-full" />
+            </dd>
+          </>
+        )}
+        {hasActions && (
+          <>
+            <dt className="text-muted-foreground">{t("操作")}</dt>
+            <dd className="min-w-0">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                {showDownload && (
+                  <a
+                    href={withQuery(item.url!, "dl", "1")}
+                    className="cursor-pointer text-xs font-normal text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                  >
+                    {t("下载")}
                   </a>
-                </Button>
-              )}
-              {onShare && (
-                <Button variant="outline" size="sm" onClick={() => onShare(item)}>
-                  <Share2 /> {t("分享")}
-                </Button>
-              )}
-              {onRename && (
-                <Button variant="outline" size="sm" onClick={() => onRename(item)}>
-                  <Pencil /> {t("重命名")}
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-      ) : null}
+                )}
+                {onShare && (
+                  <button
+                    type="button"
+                    className="cursor-pointer text-xs font-normal text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                    onClick={() => onShare(item)}
+                  >
+                    {t("分享")}
+                  </button>
+                )}
+                {onRename && (
+                  <button
+                    type="button"
+                    className="cursor-pointer text-xs font-normal text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                    onClick={() => onRename(item)}
+                  >
+                    {t("重命名")}
+                  </button>
+                )}
+              </div>
+            </dd>
+          </>
+        )}
+      </dl>
     </div>
   );
 }
@@ -301,7 +457,16 @@ export function PreviewBody({ item }: { item: FileItem }) {
       return <MediaPreview key={raw} kind={kind} name={item.name} url={raw} />;
     case "pdf":
       return <iframe src={proxied} title={item.name} className="h-[var(--preview-max-h)] w-full rounded-lg border" />;
+    case "docx":
+      return <DocxPreview key={raw} url={proxied} size={item.size} />;
+    case "pptx":
+      return <PptxPreview key={raw} url={proxied} size={item.size} />;
     case "text":
+      return isMarkdown(item) ? (
+        <MarkdownPreview key={raw} url={proxied} size={item.size} />
+      ) : (
+        <TextPreview url={proxied} size={item.size} />
+      );
     case "code":
       return <TextPreview url={proxied} size={item.size} />;
     case "sheet":
@@ -397,7 +562,9 @@ export function PreviewDialog({
                   </form>
                 </>
               ) : (
-                <DialogTitle className="min-w-0 truncate">{item.name}</DialogTitle>
+                <DialogTitle className="min-w-0">
+                  <TruncatedText text={item.name} preserveExtension className="w-full" />
+                </DialogTitle>
               )}
               <DialogDescription className="sr-only">
                 {typeLabel(item)} · {formatSize(item.size)}

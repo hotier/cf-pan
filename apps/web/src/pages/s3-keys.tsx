@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { TruncatedText } from "@/components/ui/truncated-text";
 import { api, errorMessage } from "@/lib/api";
 import { copyText, s3Url } from "@/lib/clipboard";
 import { formatDate } from "@/lib/format";
@@ -147,7 +148,11 @@ export function S3KeysPage() {
                   {data.keys.map((k) => (
                     <TableRow key={k.accessKey}>
                       <TableCell className="font-mono text-xs">{k.accessKey}</TableCell>
-                      <TableCell className="max-w-40 truncate" title={k.name || undefined}>{k.name || <span className="text-muted-foreground">—</span>}</TableCell>
+                      <TableCell>
+                        <div className="max-w-40">
+                          {k.name ? <TruncatedText text={k.name} /> : <span className="text-muted-foreground">—</span>}
+                        </div>
+                      </TableCell>
                       <TableCell className="hidden text-muted-foreground tabular-nums sm:table-cell">{formatDate(k.createdAt)}</TableCell>
                       <TableCell className="hidden text-muted-foreground tabular-nums md:table-cell">
                         {k.lastUsedAt ? formatDate(k.lastUsedAt) : t("从未")}

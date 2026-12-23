@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { TruncatedText } from "@/components/ui/truncated-text";
 import { api, errorMessage } from "@/lib/api";
 import { absoluteUrl } from "@/lib/format";
 import type { FileItem, Share } from "@/lib/types";
@@ -101,7 +102,9 @@ export function ShareDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{editing ? t("编辑分享") : t("分享")}</DialogTitle>
-          <DialogDescription className="truncate">{item?.name ?? share?.name}</DialogDescription>
+          <DialogDescription className="min-w-0">
+            <TruncatedText text={item?.name ?? share?.name ?? ""} preserveExtension className="w-full" />
+          </DialogDescription>
         </DialogHeader>
         {created ? (
           <div className="grid gap-3">
