@@ -33,6 +33,7 @@ const messages: Record<string, string> = {
   "无法加载文件内容：{error}": "Couldn't load file contents: {error}",
   "正在加载文档…": "Loading document…",
   "正在渲染文档…": "Rendering document…",
+  "正在加载图片…": "Loading image…",
   "文件过大，仅显示前 1 MB": "File is too large; showing the first 1 MB only",
   "该文件类型暂不支持预览": "Preview isn't available for this file type",
   "预览加载失败": "Failed to load preview",

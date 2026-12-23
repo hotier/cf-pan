@@ -4,6 +4,8 @@ import { badRequest } from "./http";
 
 export interface Settings {
   siteTitle: string;
+  /** Image URL for the site logo; empty falls back to the built-in icon. */
+  siteLogo: string;
   guestEnabled: boolean;
   guestBasePath: string;
   /** Seconds a signed download link stays valid; 0 = forever. */
@@ -41,6 +43,7 @@ function validateBuckets(v: unknown): S3Bucket[] {
 
 const DEFAULTS: Settings = {
   siteTitle: "cf-pan",
+  siteLogo: "",
   guestEnabled: false,
   guestBasePath: "/",
   linkExpiry: 4 * 3600,

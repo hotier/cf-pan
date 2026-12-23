@@ -85,6 +85,7 @@ interface Share {
 
 interface Settings {
   siteTitle: string;
+  siteLogo: string;       // image URL for the site logo; empty = built-in icon
   guestEnabled: boolean;
   guestBasePath: string;
   linkExpiry: number;    // seconds a signed download URL stays valid, 0 = forever
@@ -99,7 +100,7 @@ interface Settings {
 
 | Method | Path | Body / Query | Response |
 |---|---|---|---|
-| GET | `/api/public/info` | – | `{ siteTitle, guestEnabled, webdavEnabled, initialized, version }` |
+| GET | `/api/public/info` | – | `{ siteTitle, siteLogo, guestEnabled, webdavEnabled, initialized, version }` |
 
 `initialized === false` means no user exists yet → show the setup page.
 
@@ -231,3 +232,4 @@ Frontend route for public share pages: `/s/:id`.
 | DELETE | `/api/admin/users/:id` | – | `{}` |
 | GET | `/api/admin/settings` | – | `Settings` |
 | PUT | `/api/admin/settings` | `Partial<Settings>` | `Settings` |
+| POST | `/api/admin/logo` | raw image body; `Content-Type: image/*` (max 5 MB) | `{ url }` — uploaded to the default storage, non-expiring link |

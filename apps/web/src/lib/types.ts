@@ -130,6 +130,7 @@ export interface ShareView {
 
 export interface Settings {
   siteTitle: string;
+  siteLogo: string;
   guestEnabled: boolean;
   guestBasePath: string;
   linkExpiry: number;
@@ -153,6 +154,7 @@ export interface S3Key {
 
 export interface PublicInfo {
   siteTitle: string;
+  siteLogo: string;
   guestEnabled: boolean;
   webdavEnabled: boolean;
   s3Enabled: boolean;

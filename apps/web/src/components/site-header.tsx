@@ -1,7 +1,7 @@
-import { Cloud } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { LanguageToggle } from "@/components/language-toggle";
+import { SiteLogo } from "@/components/site-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { TruncatedText } from "@/components/ui/truncated-text";
@@ -13,11 +13,7 @@ export function SiteHeader({ showSidebarTrigger = false, children }: { showSideb
   return (
     <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur">
       {showSidebarTrigger && <SidebarTrigger />}
-      {!showSidebarTrigger && (
-        <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-orange-500 text-white">
-          <Cloud className="size-4" />
-        </div>
-      )}
+      {!showSidebarTrigger && <SiteLogo className="size-7" />}
       <Link to="/" className="min-w-0 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
         <TruncatedText text={info?.siteTitle || "cf-pan"} />
       </Link>

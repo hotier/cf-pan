@@ -1,15 +1,29 @@
-import { normalizePath, type ConfigField } from "@cf-pan/sdk";
+import { DriverError, normalizePath, type ConfigField } from "@cf-pan/sdk";
 import { Hono } from "hono";
 import type { AppEnv, Perms, Role } from "../env";
 import { listManifests, getRegistry } from "../drivers/registry";
 import { applyDefaults, getMounts, invalidateMounts, rowToMount, testMount, validateConfig, type Mount } from "../fs/mounts";
-import { ALL_PERMS, NO_PERMS, requireAdmin, rowToUser, type UserRow } from "../lib/auth";
+import { VFS } from "../fs/vfs";
+import { ALL_PERMS, NO_PERMS, permanentSignedUrl, requireAdmin, rowToUser, type UserRow } from "../lib/auth";
 import { hashPassword, randomId } from "../lib/crypto";
 import { ApiError, badRequest, notFound, ok, readJson } from "../lib/http";
 import { getSettings, updateSettings, type Settings } from "../lib/settings";
 
 const MASK = "******";
 const isSecret = (f: ConfigField) => f.type === "password" || !!f.secret;
+
+const LOGO_TYPES: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "image/svg+xml": "svg",
+  "image/x-icon": "ico",
+  "image/vnd.microsoft.icon": "ico",
+  "image/avif": "avif",
+  "image/bmp": "bmp",
+};
+const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 
 async function fieldsOf(env: AppEnv["Bindings"], driver: string): Promise<ConfigField[]> {
   const d = (await getRegistry(env)).get(driver);
@@ -211,5 +225,33 @@ export const adminRoutes = new Hono<AppEnv>()
     const patch = await readJson<Partial<Settings>>(c);
     if (patch.guestBasePath !== undefined) patch.guestBasePath = normalizePath(String(patch.guestBasePath));
     if (patch.linkExpiry !== undefined && (!Number.isInteger(patch.linkExpiry) || patch.linkExpiry < 0)) throw badRequest("linkExpiry must be a non-negative integer");
+    if (patch.siteLogo !== undefined) {
+      if (typeof patch.siteLogo !== "string") throw badRequest("siteLogo must be a string");
+      const logo = patch.siteLogo.trim();
+      if (logo.length > 2048) throw badRequest("siteLogo is too long");
+      if (logo && !/^(?:https?:\/\/|\/)/i.test(logo)) throw badRequest("siteLogo must be an http(s) URL or a site-relative path");
+      patch.siteLogo = logo;
+    }
     return ok(c, await updateSettings(c.env, patch));
+  })
+
+  // Upload a site logo to the default storage (root mount), hidden from normal listings.
+  .post("/logo", async (c) => {
+    const mime = (c.req.header("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    const ext = LOGO_TYPES[mime];
+    if (!ext) throw badRequest("unsupported image type");
+    const declared = Number(c.req.header("content-length") ?? 0);
+    if (declared > MAX_LOGO_BYTES) throw new ApiError(413, "TOO_LARGE", "logo image must be 5 MB or smaller");
+    const bytes = await c.req.arrayBuffer();
+    if (!bytes.byteLength) throw badRequest("image is empty");
+    if (bytes.byteLength > MAX_LOGO_BYTES) throw new ApiError(413, "TOO_LARGE", "logo image must be 5 MB or smaller");
+    const real = `/.cf-pan/site-logo-${randomId(12)}.${ext}`;
+    const vfs = new VFS(c.env);
+    try {
+      await vfs.mkdir("/.cf-pan");
+    } catch (err) {
+      if (DriverError.from(err).code !== "ALREADY_EXISTS") throw err;
+    }
+    await vfs.put(real, { size: bytes.byteLength, mime, stream: new Blob([bytes]).stream() });
+    return ok(c, { url: await permanentSignedUrl(c.env, real) });
   });

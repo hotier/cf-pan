@@ -1,6 +1,6 @@
-import { Cloud } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { LanguageToggle } from "@/components/language-toggle";
+import { SiteLogo } from "@/components/site-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,9 +40,7 @@ export function AuthCard({ title, description, submitLabel, pending, confirm, fo
       </div>
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <div className="mb-2 flex size-10 items-center justify-center rounded-xl bg-orange-500 text-white">
-            <Cloud className="size-5" />
-          </div>
+          <SiteLogo className="mb-2 size-10 rounded-xl" iconClassName="size-5" />
           <CardTitle className="text-xl">{title}</CardTitle>
           <CardDescription>{description}</CardDescription>
         </CardHeader>

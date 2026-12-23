@@ -217,9 +217,9 @@ function PreviewLoading({ label, className }: { label: string; className?: strin
     <div
       role="status"
       aria-live="polite"
-      className={cn("flex w-full items-center justify-center rounded-lg border bg-[#525659]", className)}
+      className={cn("flex w-full items-center justify-center rounded-lg border bg-muted/40", className)}
     >
-      <Loader2 className="size-8 animate-spin text-white/80" aria-hidden="true" />
+      <Loader2 className="size-8 animate-spin text-muted-foreground" aria-hidden="true" />
       <span className="sr-only">{label}</span>
     </div>
   );
@@ -431,7 +431,61 @@ function PptxPreview({ url, size }: { url: string; size: number }) {
  * large media off the Worker. Only if that fails (upstream needs headers, serves a generic
  * content type, 302 itself…) retry once through the Worker proxy.
  */
-function MediaPreview({ kind, name, url }: { kind: "image" | "video" | "audio"; name: string; url: string }) {
+function ImagePreview({ name, url, thumb }: { name: string; url: string; thumb?: string }) {
+  const [attempt, setAttempt] = useState<"direct" | "proxy">("direct");
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [thumbFailed, setThumbFailed] = useState(false);
+  const src = attempt === "direct" ? url : withQuery(url, "proxy", "1");
+  const showThumb = !!thumb && thumb !== url && !thumbFailed;
+
+  useEffect(() => {
+    setLoaded(false);
+  }, [src]);
+
+  if (failed) return <p className="py-10 text-center text-sm text-muted-foreground">{t("预览加载失败")}</p>;
+  return (
+    <div className="relative flex h-[var(--preview-max-h)] w-full items-center justify-center overflow-hidden rounded-lg border bg-muted/40">
+      {showThumb && (
+        <img
+          src={thumb}
+          alt=""
+          aria-hidden="true"
+          onError={() => setThumbFailed(true)}
+          className={cn(
+            "pointer-events-none absolute inset-0 size-full scale-110 object-cover blur-2xl transition-opacity duration-300",
+            loaded ? "opacity-0" : "opacity-100",
+          )}
+        />
+      )}
+      {!loaded && (
+        <>
+          <div className="pointer-events-none absolute z-20 flex items-center justify-center rounded-full bg-background/80 p-2 shadow-sm">
+            <Loader2 className="size-6 animate-spin text-muted-foreground" aria-hidden="true" />
+          </div>
+          <span role="status" aria-live="polite" className="sr-only">
+            {t("正在加载图片…")}
+          </span>
+        </>
+      )}
+      <img
+        src={src}
+        alt={name}
+        onLoad={() => setLoaded(true)}
+        onError={() => {
+          if (attempt === "direct") setAttempt("proxy");
+          else setFailed(true);
+        }}
+        className={cn(
+          "relative z-10 max-h-full max-w-full rounded-lg object-contain transition-opacity duration-200",
+          loaded ? "opacity-100" : "opacity-0",
+        )}
+      />
+    </div>
+  );
+}
+
+function AudioVideoPreview({ kind, url }: { kind: "video" | "audio"; url: string }) {
   const [attempt, setAttempt] = useState<"direct" | "proxy">("direct");
   const [failed, setFailed] = useState(false);
   if (failed) return <p className="py-10 text-center text-sm text-muted-foreground">{t("预览加载失败")}</p>;
@@ -440,14 +494,15 @@ function MediaPreview({ kind, name, url }: { kind: "image" | "video" | "audio"; 
     if (attempt === "direct") setAttempt("proxy");
     else setFailed(true);
   };
-  switch (kind) {
-    case "image":
-      return <img src={src} alt={name} onError={onError} className="mx-auto max-h-[var(--preview-max-h)] max-w-full rounded-lg object-contain" />;
-    case "video":
-      return <video src={src} controls autoPlay onError={onError} className="max-h-[var(--preview-max-h)] w-full max-w-full rounded-lg bg-black object-contain" />;
-    case "audio":
-      return <audio src={src} controls autoPlay onError={onError} className="w-full" />;
-  }
+  return kind === "video" ? (
+    <video src={src} controls autoPlay onError={onError} className="max-h-[var(--preview-max-h)] w-full max-w-full rounded-lg bg-black object-contain" />
+  ) : (
+    <audio src={src} controls autoPlay onError={onError} className="w-full" />
+  );
+}
+
+function MediaPreview({ kind, name, url, thumb }: { kind: "image" | "video" | "audio"; name: string; url: string; thumb?: string }) {
+  return kind === "image" ? <ImagePreview name={name} url={url} thumb={thumb} /> : <AudioVideoPreview kind={kind} url={url} />;
 }
 
 function kindLabel(kind: FileKind): string {
@@ -583,7 +638,7 @@ export function PreviewBody({ item }: { item: FileItem }) {
     case "image":
     case "video":
     case "audio":
-      return <MediaPreview key={raw} kind={kind} name={item.name} url={raw} />;
+      return <MediaPreview key={raw} kind={kind} name={item.name} url={raw} thumb={item.thumb} />;
     case "pdf":
       return <iframe src={proxied} title={item.name} className="h-[var(--preview-max-h)] w-full rounded-lg border" />;
     case "docx":
