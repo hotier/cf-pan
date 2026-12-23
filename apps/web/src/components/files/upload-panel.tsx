@@ -76,7 +76,7 @@ export function UploadPanel() {
             {tasks.map((task) => {
               const pct = task.file.size > 0 ? Math.min(100, Math.round((task.loaded / task.file.size) * 100)) : 100;
               return (
-                <li key={task.id} className="grid gap-1.5 px-3 py-2">
+                <li key={task.id} className="grid min-w-0 grid-cols-1 gap-1.5 px-3 py-2">
                   <div className="flex items-center gap-2 text-sm">
                     <StatusIcon task={task} />
                     <TruncatedText text={task.file.name} preserveExtension className="min-w-0 flex-1" />
@@ -92,7 +92,7 @@ export function UploadPanel() {
                     )}
                   </div>
                   {task.status === "uploading" && <Progress value={pct} className="h-1.5" />}
-                  <div className="flex justify-between text-xs text-muted-foreground">
+                  <div className="flex min-w-0 justify-between gap-2 text-xs text-muted-foreground">
                     {task.status === "error" ? (
                       <TruncatedText text={task.error ?? ""} className="min-w-0 flex-1 text-destructive" />
                     ) : (
