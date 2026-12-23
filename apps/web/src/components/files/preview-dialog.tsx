@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, X } from "lucide-react";
+import { Check, Loader2, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,10 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TruncatedText } from "@/components/ui/truncated-text";
 import { errorMessage } from "@/lib/api";
+import { ArchiveError, parseArchive, type ArchiveListing } from "@/lib/archive";
 import { fileKind, formatDate, formatSize, withQuery, type FileKind } from "@/lib/format";
 import { MAX_COLS, MAX_ROWS, SpreadsheetError, parseSpreadsheet, type SpreadsheetData } from "@/lib/spreadsheet";
 import type { FileItem } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
+import { FileIcon } from "./file-icon";
 
 /** Text previews read at most this many bytes. */
 const TEXT_LIMIT = 1024 * 1024;
@@ -20,12 +23,22 @@ const SHEET_LIMIT = 20 * 1024 * 1024;
 /** Office documents are parsed in the browser too. */
 const DOCX_LIMIT = 20 * 1024 * 1024;
 const PPTX_LIMIT = 30 * 1024 * 1024;
+/** Archives are downloaded whole and listed in the browser. */
+const ARCHIVE_LIMIT = 50 * 1024 * 1024;
 
 function sheetErrorText(e: unknown): string {
   const code = e instanceof SpreadsheetError ? e.code : "corrupt";
   if (code === "unsupported") return t("不支持的表格格式");
   if (code === "encrypted") return t("该表格文件已加密，无法预览");
   return t("该表格文件已损坏，无法解析");
+}
+
+function archiveErrorText(e: unknown): string {
+  const code = e instanceof ArchiveError ? e.code : "corrupt";
+  if (code === "unsupported") return t("该压缩格式暂不支持预览");
+  if (code === "encrypted") return t("压缩包已加密，无法预览");
+  if (code === "tooLarge") return t("压缩包解压后过大，无法预览");
+  return t("该压缩包已损坏，无法解析");
 }
 
 /** 0 → "A", 25 → "Z", 26 → "AA" */
@@ -199,10 +212,101 @@ function MarkdownPreview({ url, size }: { url: string; size: number }) {
   );
 }
 
+function PreviewLoading({ label, className }: { label: string; className?: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className={cn("flex w-full items-center justify-center rounded-lg border bg-[#525659]", className)}
+    >
+      <Loader2 className="size-8 animate-spin text-white/80" aria-hidden="true" />
+      <span className="sr-only">{label}</span>
+    </div>
+  );
+}
+
+function ArchiveView({ listing }: { listing: ArchiveListing }) {
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span>{t("共 {count} 个文件", { count: listing.fileCount })}</span>
+        <span>{t("解压后 {size}", { size: formatSize(listing.totalSize) })}</span>
+        {listing.truncated && <span>{t("仅显示前 {count} 项", { count: listing.entries.length })}</span>}
+      </div>
+      {listing.entries.length === 0 ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">{t("压缩包为空")}</p>
+      ) : (
+        <div className="max-h-[var(--preview-max-h)] w-full max-w-full min-w-0 overflow-auto rounded-lg border">
+          <table className="w-full table-fixed border-collapse text-xs">
+            <thead>
+              <tr>
+                <th className="sticky top-0 z-10 bg-muted px-3 py-1.5 text-left font-normal text-muted-foreground">
+                  {t("名称")}
+                </th>
+                <th className="sticky top-0 z-10 w-20 bg-muted px-3 py-1.5 text-right font-normal text-muted-foreground sm:w-24">
+                  {t("大小")}
+                </th>
+                <th className="sticky top-0 z-10 hidden w-36 bg-muted px-3 py-1.5 text-right font-normal text-muted-foreground md:table-cell">
+                  {t("修改时间")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {listing.entries.map((entry) => (
+                <tr key={entry.path} className="border-t even:bg-muted/30">
+                  <td className="max-w-0 px-3 py-1.5">
+                    <div
+                      className="flex min-w-0 items-center gap-1.5"
+                      style={{ paddingLeft: Math.min(entry.depth, 8) * 14 }}
+                    >
+                      <FileIcon item={{ name: entry.name, isDir: entry.isDir }} className="size-4 shrink-0" />
+                      <TruncatedText text={entry.name} className="min-w-0 flex-1" />
+                    </div>
+                  </td>
+                  <td className="px-3 py-1.5 text-right tabular-nums text-muted-foreground">
+                    {entry.isDir ? "-" : entry.size != null ? formatSize(entry.size) : "-"}
+                  </td>
+                  <td className="hidden px-3 py-1.5 text-right tabular-nums text-muted-foreground md:table-cell">
+                    {formatDate(entry.modified)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ArchivePreview({ name, url, size }: { name: string; url: string; size: number }) {
+  const tooLarge = size > ARCHIVE_LIMIT;
+  const { data, isPending, error } = useQuery({
+    queryKey: ["preview-archive", url, name],
+    enabled: !tooLarge,
+    queryFn: async () => {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await res.arrayBuffer();
+      try {
+        return await parseArchive(name, buf);
+      } catch (e) {
+        throw new Error(archiveErrorText(e));
+      }
+    },
+    staleTime: Infinity,
+  });
+  if (tooLarge) return <p className="py-10 text-center text-sm text-muted-foreground">{t("文件过大，无法预览")}</p>;
+  if (isPending) return <PreviewLoading label={t("正在解析压缩包…")} className="h-[var(--preview-max-h)]" />;
+  if (error) return <p className="text-sm text-destructive">{t("无法加载文件内容：{error}", { error: error.message })}</p>;
+  return <ArchiveView listing={data} />;
+}
+
 function DocxPreview({ url, size }: { url: string; size: number }) {
   const tooLarge = size > DOCX_LIMIT;
   const bodyRef = useRef<HTMLDivElement>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
   const { data, isPending, error } = useQuery({
     queryKey: ["preview-docx", url],
     enabled: !tooLarge,
@@ -218,12 +322,15 @@ function DocxPreview({ url, size }: { url: string; size: number }) {
     const el = bodyRef.current;
     if (!el || !data) return;
     let cancelled = false;
+    setReady(false);
     setRenderError(null);
     el.innerHTML = "";
     import("docx-preview")
-      .then(({ renderAsync }) =>
-        renderAsync(data, el, undefined, { inWrapper: true, breakPages: true, ignoreHeight: true, useBase64URL: true }),
-      )
+      .then(async ({ renderAsync }) => {
+        if (cancelled) return;
+        await renderAsync(data, el, undefined, { inWrapper: true, breakPages: true, ignoreHeight: true, useBase64URL: true });
+        if (!cancelled) setReady(true);
+      })
       .catch((e) => {
         if (!cancelled) setRenderError(e instanceof Error ? e.message : String(e));
       });
@@ -234,14 +341,21 @@ function DocxPreview({ url, size }: { url: string; size: number }) {
   }, [data]);
 
   if (tooLarge) return <p className="py-10 text-center text-sm text-muted-foreground">{t("文件过大，无法预览")}</p>;
-  if (isPending) return <Skeleton className="h-[min(60vh,var(--preview-max-h))] w-full" />;
+  if (isPending) return <PreviewLoading label={t("正在加载文档…")} className="h-[var(--preview-max-h)]" />;
   if (error) return <p className="text-sm text-destructive">{t("无法加载文件内容：{error}", { error: error.message })}</p>;
   if (renderError) return <p className="text-sm text-destructive">{t("无法加载文件内容：{error}", { error: renderError })}</p>;
   return (
-    <div
-      ref={bodyRef}
-      className="max-h-[var(--preview-max-h)] overflow-auto rounded-lg border bg-muted/30 p-2 [&_.docx-wrapper]:!bg-transparent [&_.docx-wrapper]:!p-0"
-    />
+    <div className="relative">
+      <div
+        ref={bodyRef}
+        aria-busy={!ready}
+        className={cn(
+          "max-h-[var(--preview-max-h)] overflow-auto rounded-lg border bg-muted/30 p-2 [&_.docx-wrapper]:!bg-transparent [&_.docx-wrapper]:!p-0",
+          !ready && "invisible min-h-[var(--preview-max-h)]",
+        )}
+      />
+      {!ready && <PreviewLoading label={t("正在渲染文档…")} className="absolute inset-0 h-full" />}
+    </div>
   );
 }
 
@@ -249,6 +363,7 @@ function PptxPreview({ url, size }: { url: string; size: number }) {
   const tooLarge = size > PPTX_LIMIT;
   const hostRef = useRef<HTMLDivElement>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
   const { data, isPending, error } = useQuery({
     queryKey: ["preview-pptx", url],
     enabled: !tooLarge,
@@ -265,6 +380,7 @@ function PptxPreview({ url, size }: { url: string; size: number }) {
     if (!host || !data) return;
     let cancelled = false;
     let previewer: ReturnType<typeof import("pptx-preview")["init"]> | undefined;
+    setReady(false);
     setRenderError(null);
     host.innerHTML = "";
     const width = Math.min(960, Math.max(320, (host.clientWidth || 960) - 16));
@@ -274,6 +390,7 @@ function PptxPreview({ url, size }: { url: string; size: number }) {
         if (cancelled) return;
         previewer = init(host, { width, height, mode: "list" });
         await previewer.preview(data);
+        if (!cancelled) setReady(true);
       })
       .catch((e) => {
         if (!cancelled) setRenderError(e instanceof Error ? e.message : String(e));
@@ -291,10 +408,22 @@ function PptxPreview({ url, size }: { url: string; size: number }) {
   }, [data]);
 
   if (tooLarge) return <p className="py-10 text-center text-sm text-muted-foreground">{t("文件过大，无法预览")}</p>;
-  if (isPending) return <Skeleton className="h-[min(60vh,var(--preview-max-h))] w-full" />;
+  if (isPending) return <PreviewLoading label={t("正在加载文档…")} className="h-[var(--preview-max-h)]" />;
   if (error) return <p className="text-sm text-destructive">{t("无法加载文件内容：{error}", { error: error.message })}</p>;
   if (renderError) return <p className="text-sm text-destructive">{t("无法加载文件内容：{error}", { error: renderError })}</p>;
-  return <div ref={hostRef} className="max-h-[var(--preview-max-h)] overflow-auto rounded-lg border bg-muted/30 p-2" />;
+  return (
+    <div className="relative">
+      <div
+        ref={hostRef}
+        aria-busy={!ready}
+        className={cn(
+          "max-h-[var(--preview-max-h)] overflow-auto rounded-lg border bg-muted/30 p-2",
+          !ready && "invisible min-h-[var(--preview-max-h)]",
+        )}
+      />
+      {!ready && <PreviewLoading label={t("正在渲染文档…")} className="absolute inset-0 h-full" />}
+    </div>
+  );
 }
 
 /**
@@ -471,6 +600,8 @@ export function PreviewBody({ item }: { item: FileItem }) {
       return <TextPreview url={proxied} size={item.size} />;
     case "sheet":
       return <SheetPreview url={proxied} size={item.size} />;
+    case "archive":
+      return <ArchivePreview key={raw} name={item.name} url={proxied} size={item.size} />;
     default:
       return <p className="py-10 text-center text-sm text-muted-foreground">{t("该文件类型暂不支持预览")}</p>;
   }
