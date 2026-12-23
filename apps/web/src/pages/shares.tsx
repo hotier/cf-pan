@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { TruncatedText } from "@/components/ui/truncated-text";
 import { useAuth } from "@/hooks/use-auth";
 import { api, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -69,7 +70,7 @@ export function SharesPage() {
                         <FileIcon item={s} className="size-5 shrink-0" />
                         <div className="min-w-0">
                           <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate font-medium" title={s.name}>{s.name}</span>
+                            <TruncatedText text={s.name} className="block min-w-0 truncate font-medium" />
                             {s.hasPassword && (
                               <Tooltip>
                                 <TooltipTrigger asChild>
@@ -79,11 +80,13 @@ export function SharesPage() {
                               </Tooltip>
                             )}
                           </div>
-                          <div className="truncate text-xs text-muted-foreground" title={s.path}>{s.path}</div>
+                          <TruncatedText text={s.path} className="block truncate text-xs text-muted-foreground" />
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="hidden truncate text-muted-foreground lg:table-cell" title={s.creator}>{s.creator}</TableCell>
+                    <TableCell className="hidden text-muted-foreground lg:table-cell">
+                      <TruncatedText text={s.creator} className="block truncate" />
+                    </TableCell>
                     <TableCell className="hidden text-muted-foreground tabular-nums xl:table-cell">{formatDate(s.createdAt)}</TableCell>
                     <TableCell className="hidden text-muted-foreground tabular-nums md:table-cell">
                       {s.expiresAt ? formatDate(s.expiresAt) : t("永久")}

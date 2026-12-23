@@ -54,7 +54,9 @@ export const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (h?.startsWith("Bearer ")) {
     // An invalid/revoked token is a 401, not a silent downgrade to guest.
     user = await userFromToken(c.env, h.slice(7));
-  } else {
+  } else if (!(c.req.path.startsWith("/d/") && c.req.query("sign"))) {
+    // Signed /d links verify their own signature in the route; skip the settings lookup
+    // (a D1 read on a cold isolate) so PDF range requests and downloads start faster.
     const s = await getSettings(c.env);
     if (s.guestEnabled) {
       user = { id: 0, username: "guest", role: "guest", basePath: normalizePath(s.guestBasePath), perms: NO_PERMS };
