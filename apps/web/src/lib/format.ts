@@ -86,7 +86,7 @@ export function fileKind(item: { name: string; isDir: boolean; mime?: string }):
 }
 
 /** Kinds the preview dialog can render. */
-export const PREVIEWABLE: ReadonlySet<FileKind> = new Set(["image", "video", "audio", "text", "code", "pdf", "docx", "pptx", "sheet"]);
+export const PREVIEWABLE: ReadonlySet<FileKind> = new Set(["image", "video", "audio", "text", "code", "pdf", "docx", "pptx", "sheet", "archive"]);
 
 /** Append a query flag to a (possibly already parameterised) URL. */
 export function withQuery(url: string, key: string, value: string): string {

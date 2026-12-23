@@ -31,6 +31,8 @@ const messages: Record<string, string> = {
 
   // components/files/preview-dialog.tsx
   "无法加载文件内容：{error}": "Couldn't load file contents: {error}",
+  "正在加载文档…": "Loading document…",
+  "正在渲染文档…": "Rendering document…",
   "文件过大，仅显示前 1 MB": "File is too large; showing the first 1 MB only",
   "该文件类型暂不支持预览": "Preview isn't available for this file type",
   "预览加载失败": "Failed to load preview",
@@ -54,6 +56,15 @@ const messages: Record<string, string> = {
   "该表格文件已损坏，无法解析": "This spreadsheet is corrupted and couldn't be parsed",
   "此工作表为空": "This worksheet is empty",
   "仅显示前 {rows} 行、{cols} 列": "Showing the first {rows} rows and {cols} columns only",
+  "正在解析压缩包…": "Reading archive…",
+  "该压缩格式暂不支持预览": "Preview isn't available for this archive format",
+  "压缩包已加密，无法预览": "This archive is encrypted and can't be previewed",
+  "压缩包解压后过大，无法预览": "The extracted archive is too large to preview",
+  "该压缩包已损坏，无法解析": "This archive is corrupted and couldn't be read",
+  "共 {count} 个文件": "{count} files",
+  "解压后 {size}": "{size} extracted",
+  "仅显示前 {count} 项": "Showing the first {count} entries only",
+  "压缩包为空": "This archive is empty",
 
   // components/files/file-view.tsx
   "更多操作": "More actions",
