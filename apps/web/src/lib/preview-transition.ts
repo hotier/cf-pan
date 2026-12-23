@@ -142,6 +142,54 @@ function cancelActiveFlip() {
   activeCleanup = null;
 }
 
+interface CoverTargets {
+  find: () => HTMLElement[];
+  /** Watch for the target mounting later (public share grid remounts after closing). */
+  watch?: boolean;
+}
+
+function gridThumbFor(itemPath: string): HTMLElement | null {
+  const nodes = document.querySelectorAll<HTMLElement>("[data-preview-thumb]");
+  for (const node of nodes) {
+    if (node.dataset.previewThumb === itemPath && node.isConnected) return node;
+  }
+  return null;
+}
+
+/** Hide image layers while the clone is in flight, and restore them synchronously on arrival. */
+function hideCoverTargets(targets: CoverTargets): () => void {
+  const hidden = new Map<HTMLElement, { opacity: string; transition: string }>();
+  const hide = (el: HTMLElement) => {
+    if (hidden.has(el)) return;
+    hidden.set(el, { opacity: el.style.opacity, transition: el.style.transition });
+    el.style.transition = "none";
+    el.style.opacity = "0";
+  };
+  for (const el of targets.find()) hide(el);
+
+  let observer: MutationObserver | null = null;
+  if (targets.watch) {
+    observer = new MutationObserver(() => {
+      if (hidden.size === 0) {
+        for (const el of targets.find()) hide(el);
+      }
+      if (hidden.size > 0) observer?.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  return () => {
+    observer?.disconnect();
+    for (const [el, saved] of hidden) {
+      // Commit the reveal before restoring the class transition, so the handoff is instant.
+      el.style.transition = "none";
+      el.style.opacity = saved.opacity;
+      void el.offsetWidth;
+      el.style.transition = saved.transition;
+    }
+  };
+}
+
 function playFlip({
   from,
   to,
@@ -149,6 +197,7 @@ function playFlip({
   fit,
   duration,
   fadeOut,
+  coverTargets,
 }: {
   from: FlipRect;
   to: FlipRect;
@@ -156,9 +205,12 @@ function playFlip({
   fit: "cover" | "contain";
   duration: number;
   fadeOut: number;
+  /** Image layers that stay hidden until the clone lands. */
+  coverTargets?: CoverTargets;
 }) {
   if (!canAnimate() || !src || !isUsableRect(from) || !isUsableRect(to)) return;
   cancelActiveFlip();
+  const revealTarget = coverTargets ? hideCoverTargets(coverTargets) : null;
 
   const layer = document.createElement("div");
   layer.setAttribute("data-preview-flip", "");
@@ -222,6 +274,7 @@ function playFlip({
     finished = true;
     window.clearTimeout(timer);
     layer.removeEventListener("transitionend", onEnd);
+    revealTarget?.();
     layer.remove();
     if (activeCleanup === cleanup) activeCleanup = null;
   };
@@ -244,7 +297,17 @@ export function playPreviewOpenFlip(origin: PreviewOrigin | null | undefined, st
   if (!aspect) return false;
   const to = containRect(innerRectOf(stage, stageRect), aspect);
   if (!intersectsViewport(origin.rect) || !intersectsViewport(to)) return false;
-  playFlip({ from: origin.rect, to, src: origin.src, fit: "cover", duration: ENTER_MS, fadeOut: 140 });
+  playFlip({
+    from: origin.rect,
+    to,
+    src: origin.src,
+    fit: "cover",
+    duration: ENTER_MS,
+    fadeOut: 0,
+    coverTargets: {
+      find: () => Array.from(stage.querySelectorAll<HTMLElement>(`${IMAGE_SELECTOR}, ${THUMB_SELECTOR}`)),
+    },
+  });
   return true;
 }
 
@@ -276,9 +339,20 @@ export function playPreviewReturnFlip(origin: PreviewOrigin | null | undefined):
   const { src, aspect } = stageImageForClose(stage, origin.src, origin.aspect);
   if (!aspect) return false;
   const from = containRect(innerRectOf(stage, rectOf(stage)), aspect);
-  const to = origin.element?.isConnected ? rectOf(origin.element) : origin.rect;
+  const targetEl = origin.element?.isConnected ? origin.element : null;
+  const to = targetEl ? rectOf(targetEl) : origin.rect;
   if (!intersectsViewport(from) || !intersectsViewport(to)) return false;
-  playFlip({ from, to, src, fit: "cover", duration: LEAVE_MS, fadeOut: 100 });
+  playFlip({
+    from,
+    to,
+    src,
+    fit: "cover",
+    duration: LEAVE_MS,
+    fadeOut: 0,
+    coverTargets: targetEl
+      ? { find: () => (targetEl.isConnected ? [targetEl] : []) }
+      : { find: () => { const el = gridThumbFor(origin.itemPath); return el ? [el] : []; }, watch: true },
+  });
   return true;
 }
 

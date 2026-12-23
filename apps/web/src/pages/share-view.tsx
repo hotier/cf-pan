@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Clock, Download, FolderOpen, Lock, TriangleAlert } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import type { FileAction } from "@/components/files/actions";
 import { FileIcon } from "@/components/files/file-icon";
@@ -198,17 +198,15 @@ export function ShareViewPage() {
   previewOriginRef.current = previewOrigin;
 
   useEffect(() => {
-    if (!previewPath) {
-      setPreviewOrigin(null);
-      return;
-    }
+    if (!previewPath) setPreviewOrigin(null);
+  }, [previewPath]);
+
+  useLayoutEffect(() => {
+    if (!previewPath) return;
     const captured = previewOriginRef.current;
     if (!captured || captured.itemPath !== previewPath) return;
-    const frame = requestAnimationFrame(() => {
-      const stage = document.querySelector<HTMLElement>("[data-preview-image-stage]");
-      playPreviewOpenFlip(captured, stage);
-    });
-    return () => cancelAnimationFrame(frame);
+    const stage = document.querySelector<HTMLElement>("[data-preview-image-stage]");
+    playPreviewOpenFlip(captured, stage);
   }, [previewPath]);
 
   const code = q.error instanceof ApiError ? q.error.code : undefined;

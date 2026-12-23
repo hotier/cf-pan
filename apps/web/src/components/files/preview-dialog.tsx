@@ -718,11 +718,8 @@ export function PreviewDialog({
     if (!itemPath) return;
     const captured = originRef.current;
     if (!captured || captured.itemPath !== itemPath) return;
-    const frame = requestAnimationFrame(() => {
-      const stage = document.querySelector<HTMLElement>("[data-preview-image-stage]");
-      playPreviewOpenFlip(captured, stage);
-    });
-    return () => cancelAnimationFrame(frame);
+    const stage = document.querySelector<HTMLElement>("[data-preview-image-stage]");
+    playPreviewOpenFlip(captured, stage);
   }, [itemPath]);
 
   const trimmed = name.trim();
