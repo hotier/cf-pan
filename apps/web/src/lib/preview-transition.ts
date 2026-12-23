@@ -190,6 +190,29 @@ function hideCoverTargets(targets: CoverTargets): () => void {
   };
 }
 
+interface FlipController {
+  /** Smoothly redirect an in-flight clone, e.g. once the original image's aspect is known. */
+  retarget(to: FlipRect): void;
+  /** Crossfade the clone to the full-resolution source once it is available. */
+  upgradeImage(src: string): void;
+}
+
+function styleFlipImage(img: HTMLImageElement) {
+  img.alt = "";
+  img.draggable = false;
+  img.decoding = "async";
+  Object.assign(img.style, {
+    position: "absolute",
+    inset: "0",
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    objectPosition: "center",
+    userSelect: "none",
+    pointerEvents: "none",
+  });
+}
+
 function playFlip({
   from,
   to,
@@ -198,6 +221,7 @@ function playFlip({
   duration,
   fadeOut,
   coverTargets,
+  onCleanup,
 }: {
   from: FlipRect;
   to: FlipRect;
@@ -207,8 +231,9 @@ function playFlip({
   fadeOut: number;
   /** Image layers that stay hidden until the clone lands. */
   coverTargets?: CoverTargets;
-}) {
-  if (!canAnimate() || !src || !isUsableRect(from) || !isUsableRect(to)) return;
+  onCleanup?: () => void;
+}): FlipController | null {
+  if (!canAnimate() || !src || !isUsableRect(from) || !isUsableRect(to)) return null;
   cancelActiveFlip();
   const revealTarget = coverTargets ? hideCoverTargets(coverTargets) : null;
 
@@ -245,28 +270,38 @@ function playFlip({
     userSelect: "none",
     pointerEvents: "none",
   });
+  let currentImg = img;
   layer.appendChild(img);
   document.body.appendChild(layer);
 
+  const transitionsFor = (ms: number) => {
+    const list = [
+      `left ${ms}ms ${EASE}`,
+      `top ${ms}ms ${EASE}`,
+      `width ${ms}ms ${EASE}`,
+      `height ${ms}ms ${EASE}`,
+    ];
+    if (fadeOut > 0) {
+      const fade = Math.min(fadeOut, ms);
+      list.push(`opacity ${fade}ms ease-out ${Math.max(0, ms - fade)}ms`);
+    }
+    return list.join(", ");
+  };
+  const moveTo = (rect: FlipRect) => {
+    layer.style.left = `${rect.left}px`;
+    layer.style.top = `${rect.top}px`;
+    layer.style.width = `${rect.width}px`;
+    layer.style.height = `${rect.height}px`;
+  };
+
   // Commit the starting geometry before enabling transitions.
   void layer.offsetWidth;
-  const transitions = [
-    `left ${duration}ms ${EASE}`,
-    `top ${duration}ms ${EASE}`,
-    `width ${duration}ms ${EASE}`,
-    `height ${duration}ms ${EASE}`,
-  ];
-  if (fadeOut > 0) {
-    const fade = Math.min(fadeOut, duration);
-    transitions.push(`opacity ${fade}ms ease-out ${Math.max(0, duration - fade)}ms`);
-  }
-  layer.style.transition = transitions.join(", ");
-  layer.style.left = `${to.left}px`;
-  layer.style.top = `${to.top}px`;
-  layer.style.width = `${to.width}px`;
-  layer.style.height = `${to.height}px`;
+  layer.style.transition = transitionsFor(duration);
+  moveTo(to);
   if (fadeOut > 0) layer.style.opacity = "0";
 
+  const startedAt = performance.now();
+  let target = to;
   let timer = 0;
   let finished = false;
   const cleanup = () => {
@@ -276,6 +311,7 @@ function playFlip({
     layer.removeEventListener("transitionend", onEnd);
     revealTarget?.();
     layer.remove();
+    onCleanup?.();
     if (activeCleanup === cleanup) activeCleanup = null;
   };
   const onEnd = (e: TransitionEvent) => {
@@ -284,20 +320,105 @@ function playFlip({
   layer.addEventListener("transitionend", onEnd);
   timer = window.setTimeout(cleanup, duration + 100);
   activeCleanup = cleanup;
+
+  return {
+    retarget(next) {
+      if (finished || !isUsableRect(next)) return;
+      const moved =
+        Math.abs(next.left - target.left) >= 0.5 ||
+        Math.abs(next.top - target.top) >= 0.5 ||
+        Math.abs(next.width - target.width) >= 0.5 ||
+        Math.abs(next.height - target.height) >= 0.5;
+      if (!moved) return;
+      target = next;
+      const remaining = Math.max(160, duration - (performance.now() - startedAt));
+      const current = toRect(layer.getBoundingClientRect());
+      layer.style.transition = "none";
+      moveTo(current);
+      void layer.offsetWidth;
+      layer.style.transition = transitionsFor(remaining);
+      moveTo(next);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(cleanup, remaining + 100);
+    },
+    upgradeImage(nextSrc) {
+      if (finished || !nextSrc || nextSrc === currentImg.currentSrc || nextSrc === currentImg.src) return;
+      const next = document.createElement("img");
+      styleFlipImage(next);
+      next.style.opacity = "0";
+      next.style.transition = "opacity 100ms ease-out";
+      const reveal = () => {
+        if (finished) return;
+        next.style.opacity = "1";
+        const previous = currentImg;
+        currentImg = next;
+        window.setTimeout(() => {
+          if (next.isConnected) previous.remove();
+        }, 120);
+      };
+      next.addEventListener(
+        "load",
+        () => {
+          const decoded = next.decode?.();
+          if (decoded) void decoded.then(reveal, reveal);
+          else reveal();
+        },
+        { once: true },
+      );
+      next.src = nextSrc;
+      layer.appendChild(next);
+    },
+  };
 }
 
 /** Grid thumbnail → the actual contained image area inside the preview stage. */
 export function playPreviewOpenFlip(origin: PreviewOrigin | null | undefined, stage: Element | null | undefined): boolean {
   if (!origin || !stage || !(stage instanceof HTMLElement) || !canAnimate()) return false;
-  const stageRect = finalRectOf(stage);
-  const aspect =
-    origin.aspect ??
-    imageAspect(stage.querySelector<HTMLImageElement>(THUMB_SELECTOR)) ??
-    imageAspect(stage.querySelector<HTMLImageElement>(IMAGE_SELECTOR));
+  const main = stage.querySelector<HTMLImageElement>(IMAGE_SELECTOR);
+  const thumb = stage.querySelector<HTMLImageElement>(THUMB_SELECTOR);
+  // Prefer the real image's aspect; provider thumbnails may be cropped to a square.
+  const aspect = imageAspect(main) ?? imageAspect(thumb) ?? origin.aspect;
   if (!aspect) return false;
-  const to = containRect(innerRectOf(stage, stageRect), aspect);
+  const targetFor = (a: number) => containRect(innerRectOf(stage, finalRectOf(stage)), a);
+  const to = targetFor(aspect);
   if (!intersectsViewport(origin.rect) || !intersectsViewport(to)) return false;
-  playFlip({
+
+  let flip: FlipController | null = null;
+  let frame = 0;
+  let currentAspect = aspect;
+  const stopPolling = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+  };
+  const applyMainAspect = () => {
+    const nextAspect = imageAspect(main);
+    if (!flip || !nextAspect) return false;
+    if (Math.abs(nextAspect - currentAspect) > 0.001) {
+      currentAspect = nextAspect;
+      const next = targetFor(nextAspect);
+      if (intersectsViewport(next)) flip.retarget(next);
+    }
+    return true;
+  };
+  const onMainLoad = () => {
+    applyMainAspect();
+    stopPolling();
+    if (flip && main) flip.upgradeImage(main.currentSrc || main.src || "");
+    main?.removeEventListener("load", onMainLoad);
+  };
+  const pollMain = () => {
+    frame = 0;
+    if (!flip) return;
+    // Dimensions often become available before the full image load event fires.
+    if (applyMainAspect()) stopPolling();
+    else frame = requestAnimationFrame(pollMain);
+  };
+  const stopWatchers = () => {
+    stopPolling();
+    main?.removeEventListener("load", onMainLoad);
+  };
+
+  flip = playFlip({
     from: origin.rect,
     to,
     src: origin.src,
@@ -307,7 +428,18 @@ export function playPreviewOpenFlip(origin: PreviewOrigin | null | undefined, st
     coverTargets: {
       find: () => Array.from(stage.querySelectorAll<HTMLElement>(`${IMAGE_SELECTOR}, ${THUMB_SELECTOR}`)),
     },
+    onCleanup: stopWatchers,
   });
+  if (!flip) return false;
+  if (main) {
+    const hasAspect = !!imageAspect(main);
+    if (main.complete && hasAspect) {
+      flip.upgradeImage(main.currentSrc || main.src || "");
+    } else {
+      main.addEventListener("load", onMainLoad);
+      if (!hasAspect) frame = requestAnimationFrame(pollMain);
+    }
+  }
   return true;
 }
 
