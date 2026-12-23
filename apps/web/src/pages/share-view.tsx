@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Clock, Download, FolderOpen, Lock, TriangleAlert } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import type { FileAction } from "@/components/files/actions";
 import { FileIcon } from "@/components/files/file-icon";
@@ -16,7 +16,8 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TruncatedText } from "@/components/ui/truncated-text";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import { formatDate, withQuery } from "@/lib/format";
+import { fileKind, formatDate, withQuery } from "@/lib/format";
+import { createPreviewOrigin, playPreviewOpenFlip, playPreviewReturnFlip, type PreviewOrigin } from "@/lib/preview-transition";
 import { t } from "@/lib/i18n";
 import type { FileItem } from "@/lib/types";
 
@@ -182,6 +183,7 @@ export function ShareViewPage() {
   const [password, setPassword] = useState(() => sessionStorage.getItem(pwKey(id)) ?? "");
   const [view, setView] = useState<ViewMode>("list");
   const [sort, setSort] = useState<SortState>({ key: "name", desc: false });
+  const [previewOrigin, setPreviewOrigin] = useState<PreviewOrigin | null>(null);
   const fileParam = search.get("file");
 
   const q = useQuery({
@@ -190,17 +192,38 @@ export function ShareViewPage() {
     retry: false,
   });
   const items = useMemo(() => (q.data?.items ? sortItems(q.data.items, sort) : undefined), [q.data, sort]);
+  const previewItem = fileParam ? items?.find((item) => item.path === fileParam && !item.isDir) : undefined;
+  const previewPath = previewItem?.path;
+  const previewOriginRef = useRef(previewOrigin);
+  previewOriginRef.current = previewOrigin;
+
+  useEffect(() => {
+    if (!previewPath) {
+      setPreviewOrigin(null);
+      return;
+    }
+    const captured = previewOriginRef.current;
+    if (!captured || captured.itemPath !== previewPath) return;
+    const frame = requestAnimationFrame(() => {
+      const stage = document.querySelector<HTMLElement>("[data-preview-image-stage]");
+      playPreviewOpenFlip(captured, stage);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [previewPath]);
 
   const code = q.error instanceof ApiError ? q.error.code : undefined;
   const goto = (p: string) => setSearch(p === "/" ? {} : { path: p });
-  const open = (item: FileItem) => {
+  const open = (item: FileItem, source?: HTMLElement | null) => {
     if (item.isDir) return goto(item.path);
     if (!item.url) return;
+    setPreviewOrigin(fileKind(item) === "image" ? createPreviewOrigin(item.path, source) : null);
     const next = new URLSearchParams(search);
     next.set("file", item.path);
     setSearch(next);
   };
   const closePreview = () => {
+    playPreviewReturnFlip(previewOrigin);
+    setPreviewOrigin(null);
     const next = new URLSearchParams(search);
     next.delete("file");
     setSearch(next);
@@ -251,7 +274,6 @@ export function ShareViewPage() {
   } else if (q.data.item && !q.data.share.isDir) {
     body = <SharedFilePreview item={q.data.item} expiresAt={q.data.share.expiresAt} />;
   } else {
-    const previewItem = fileParam ? items?.find((item) => item.path === fileParam && !item.isDir) : undefined;
     body = previewItem ? (
       <SharedFilePreview item={previewItem} expiresAt={q.data.share.expiresAt} onBack={closePreview} />
     ) : (

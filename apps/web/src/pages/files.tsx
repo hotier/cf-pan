@@ -30,7 +30,8 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/use-auth";
 import { api, errorMessage } from "@/lib/api";
-import { absoluteUrl, encodePath, joinPath, parentPath, withQuery } from "@/lib/format";
+import { absoluteUrl, encodePath, fileKind, joinPath, parentPath, withQuery } from "@/lib/format";
+import { createPreviewOrigin, playPreviewReturnFlip, type PreviewOrigin } from "@/lib/preview-transition";
 import { listKey } from "@/lib/query";
 import type { FileItem } from "@/lib/types";
 import { enqueueUploads } from "@/lib/upload";
@@ -59,6 +60,8 @@ export function FilesPage() {
   const [sort, setSort] = useState<SortState>({ key: "name", desc: false });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<DialogState>(null);
+  const [previewOrigin, setPreviewOrigin] = useState<PreviewOrigin | null>(null);
+  const [instantPreviewClose, setInstantPreviewClose] = useState(false);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -87,7 +90,13 @@ export function FilesPage() {
   const refresh = async () => {
     await qc.fetchQuery({ queryKey: listKey(path), queryFn: () => api.fs.list(path, true) });
   };
-  const close = () => setDialog(null);
+  const close = () => {
+    const closingPreview = dialog?.type === "preview";
+    if (closingPreview) playPreviewReturnFlip(previewOrigin);
+    setInstantPreviewClose(closingPreview && previewOrigin !== null);
+    setPreviewOrigin(null);
+    setDialog(null);
+  };
 
   const op = useMutation({
     mutationFn: async (fn: () => Promise<unknown>) => fn(),
@@ -99,11 +108,14 @@ export function FilesPage() {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
-  const open = (item: FileItem) => {
+  const open = (item: FileItem, source?: HTMLElement | null) => {
     if (item.isDir) return goto(item.path);
     // Opening never downloads on its own: the preview dialog explains when a type
     // can't be previewed, and downloading is only done from the explicit download actions.
-    if (item.url) setDialog({ type: "preview", item });
+    if (!item.url) return;
+    setInstantPreviewClose(false);
+    setPreviewOrigin(fileKind(item) === "image" ? createPreviewOrigin(item.path, source) : null);
+    setDialog({ type: "preview", item });
   };
 
   const actionsFor = (item: FileItem): FileAction[] => {
@@ -303,8 +315,17 @@ export function FilesPage() {
       <ShareDialog item={dialog?.type === "share" ? dialog.item : null} onOpenChange={(o) => !o && close()} />
       <PreviewDialog
         item={dialog?.type === "preview" ? dialog.item : null}
+        origin={previewOrigin}
+        instantClose={instantPreviewClose}
         onOpenChange={(o) => !o && close()}
-        onShare={perms.share ? (item) => setDialog({ type: "share", item }) : undefined}
+        onShare={
+          perms.share
+            ? (item) => {
+                setPreviewOrigin(null);
+                setDialog({ type: "share", item });
+              }
+            : undefined
+        }
         onRename={
           can.rename
             ? async (item, name) => {

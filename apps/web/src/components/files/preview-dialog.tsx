@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Check, Loader2, X } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,6 +10,7 @@ import { TruncatedText } from "@/components/ui/truncated-text";
 import { errorMessage } from "@/lib/api";
 import { ArchiveError, parseArchive, type ArchiveListing } from "@/lib/archive";
 import { fileKind, formatDate, formatSize, withQuery, type FileKind } from "@/lib/format";
+import { playPreviewOpenFlip, type PreviewOrigin } from "@/lib/preview-transition";
 import { MAX_COLS, MAX_ROWS, SpreadsheetError, parseSpreadsheet, type SpreadsheetData } from "@/lib/spreadsheet";
 import type { FileItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -436,6 +437,7 @@ function ImagePreview({ name, url, thumb }: { name: string; url: string; thumb?:
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [thumbFailed, setThumbFailed] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
   const src = attempt === "direct" ? url : withQuery(url, "proxy", "1");
   const showThumb = !!thumb && thumb !== url && !thumbFailed;
 
@@ -443,41 +445,62 @@ function ImagePreview({ name, url, thumb }: { name: string; url: string; thumb?:
     setLoaded(false);
   }, [src]);
 
+  const onLoad = () => {
+    const img = imgRef.current;
+    // Decode before starting the crossfade so the first visible frame is sharp.
+    if (!img) return setLoaded(true);
+    void img.decode().then(
+      () => setLoaded(true),
+      () => setLoaded(true),
+    );
+  };
+
   if (failed) return <p className="py-10 text-center text-sm text-muted-foreground">{t("预览加载失败")}</p>;
   return (
-    <div className="relative flex h-[var(--preview-max-h)] w-full items-center justify-center overflow-hidden rounded-lg border bg-muted/40">
+    <div
+      data-preview-image-stage=""
+      data-preview-image-loaded={loaded ? "1" : "0"}
+      className="relative flex h-[var(--preview-max-h)] w-full items-center justify-center overflow-hidden rounded-lg border bg-muted/40"
+    >
       {showThumb && (
         <img
+          data-preview-image-thumb=""
           src={thumb}
           alt=""
           aria-hidden="true"
           onError={() => setThumbFailed(true)}
           className={cn(
-            "pointer-events-none absolute inset-0 size-full scale-110 object-cover blur-2xl transition-opacity duration-300",
+            "pointer-events-none absolute inset-0 size-full object-contain transition-opacity duration-300 ease-out motion-reduce:transition-none",
             loaded ? "opacity-0" : "opacity-100",
           )}
         />
       )}
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute z-20 flex items-center justify-center rounded-full bg-background/80 p-2 shadow-sm transition-opacity duration-200 motion-reduce:transition-none",
+          loaded ? "opacity-0" : "opacity-100",
+        )}
+      >
+        <Loader2 className="size-6 animate-spin text-muted-foreground motion-reduce:animate-none" />
+      </div>
       {!loaded && (
-        <>
-          <div className="pointer-events-none absolute z-20 flex items-center justify-center rounded-full bg-background/80 p-2 shadow-sm">
-            <Loader2 className="size-6 animate-spin text-muted-foreground" aria-hidden="true" />
-          </div>
-          <span role="status" aria-live="polite" className="sr-only">
-            {t("正在加载图片…")}
-          </span>
-        </>
+        <span role="status" aria-live="polite" className="sr-only">
+          {t("正在加载图片…")}
+        </span>
       )}
       <img
+        ref={imgRef}
+        data-preview-image-main=""
         src={src}
         alt={name}
-        onLoad={() => setLoaded(true)}
+        onLoad={onLoad}
         onError={() => {
           if (attempt === "direct") setAttempt("proxy");
           else setFailed(true);
         }}
         className={cn(
-          "relative z-10 max-h-full max-w-full rounded-lg object-contain transition-opacity duration-200",
+          "absolute inset-0 z-10 size-full object-contain transition-opacity duration-300 ease-out motion-reduce:transition-none",
           loaded ? "opacity-100" : "opacity-0",
         )}
       />
@@ -664,11 +687,16 @@ export function PreviewBody({ item }: { item: FileItem }) {
 
 export function PreviewDialog({
   item,
+  origin,
+  instantClose,
   onOpenChange,
   onShare,
   onRename,
 }: {
   item: FileItem | null;
+  origin?: PreviewOrigin | null;
+  /** Skip the dialog's own exit animation while the shared-element layer handles it. */
+  instantClose?: boolean;
   onOpenChange: (open: boolean) => void;
   onShare?: (item: FileItem) => void;
   onRename?: (item: FileItem, name: string) => Promise<FileItem | void>;
@@ -676,12 +704,26 @@ export function PreviewDialog({
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
+  const originRef = useRef(origin);
+  originRef.current = origin;
+  const itemPath = item?.path ?? null;
 
   useEffect(() => {
     setEditing(false);
     setName(item?.name ?? "");
     setPending(false);
   }, [item?.path]);
+
+  useLayoutEffect(() => {
+    if (!itemPath) return;
+    const captured = originRef.current;
+    if (!captured || captured.itemPath !== itemPath) return;
+    const frame = requestAnimationFrame(() => {
+      const stage = document.querySelector<HTMLElement>("[data-preview-image-stage]");
+      playPreviewOpenFlip(captured, stage);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [itemPath]);
 
   const trimmed = name.trim();
   const invalid = !trimmed || /[/\\]/.test(trimmed);
@@ -712,7 +754,10 @@ export function PreviewDialog({
 
   return (
     <Dialog open={!!item} onOpenChange={onOpenChange}>
-      <DialogContent className="grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-h-[calc(100dvh-4rem)] sm:max-w-4xl">
+      <DialogContent
+        disableCloseAnimation={instantClose}
+        className="grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-h-[calc(100dvh-4rem)] sm:max-w-4xl"
+      >
         {item?.url && (
           <>
             <DialogHeader className="gap-0 pr-8">

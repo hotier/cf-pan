@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, FolderOpen, MoreHorizontal } from "lucide-react";
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -9,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { TruncatedText } from "@/components/ui/truncated-text";
 import { cn } from "@/lib/utils";
 import { fileKind, formatDate, formatSize } from "@/lib/format";
+import { preloadImage } from "@/lib/preview-transition";
 import type { FileItem } from "@/lib/types";
 import { ContextActions, DropdownActions, type FileAction } from "./actions";
 import { FileIcon } from "./file-icon";
@@ -42,7 +44,7 @@ interface Props {
   view: ViewMode;
   sort: SortState;
   onSortChange: (s: SortState) => void;
-  onOpen: (item: FileItem) => void;
+  onOpen: (item: FileItem, source?: HTMLElement | null) => void;
   actionsFor: (item: FileItem) => FileAction[];
   /** Enables checkboxes when provided. */
   selection?: { selected: Set<string>; onChange: (s: Set<string>) => void };
@@ -185,50 +187,97 @@ function ListView({ items, sort, onSortChange, onOpen, actionsFor, selection }: 
   );
 }
 
+/** Hovering a card warms the original image; skip huge files so intent stays cheap. */
+const PRELOAD_MAX_BYTES = 50 * 1024 * 1024;
+
+function GridCard({
+  item,
+  actions,
+  checked,
+  selection,
+  onOpen,
+}: {
+  item: FileItem;
+  actions: FileAction[];
+  checked: boolean;
+  selection?: Props["selection"];
+  onOpen: Props["onOpen"];
+}) {
+  const cancelPreload = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelPreload.current?.(), []);
+  const showThumb = !item.isDir && (item.thumb || (fileKind(item) === "image" && item.url));
+
+  const stopPreload = () => {
+    cancelPreload.current?.();
+    cancelPreload.current = null;
+  };
+  const startPreload = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse") return;
+    stopPreload();
+    if (item.isDir || !item.url || fileKind(item) !== "image") return;
+    // Without a separate thumbnail the grid is already showing the original.
+    if (!item.thumb || item.thumb === item.url || item.size > PRELOAD_MAX_BYTES) return;
+    cancelPreload.current = preloadImage(item.url, 100);
+  };
+  const thumbOf = (el: HTMLElement) => el.querySelector<HTMLImageElement>("[data-preview-thumb]");
+
+  return (
+    <WithContextMenu actions={actions}>
+      <div
+        className={cn(
+          "group relative flex flex-col items-center gap-2 rounded-xl border bg-card p-3 transition-colors hover:bg-muted/60",
+          checked && "border-primary bg-muted",
+        )}
+        onPointerEnter={startPreload}
+        onPointerLeave={stopPreload}
+        onDoubleClick={(e) => onOpen(item, thumbOf(e.currentTarget))}
+      >
+        {selection && (
+          <Checkbox
+            aria-label={t("选择 {name}", { name: item.name })}
+            className={cn("absolute top-2 left-2 bg-background", !checked && "opacity-0 group-hover:opacity-100")}
+            checked={checked}
+            onCheckedChange={() => selection.onChange(toggle(selection.selected, item.path))}
+          />
+        )}
+        <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 has-aria-expanded:opacity-100">
+          <RowMenu actions={actions} />
+        </div>
+        <button type="button" className="flex w-full flex-col items-center gap-2" onClick={(e) => onOpen(item, thumbOf(e.currentTarget))}>
+          <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-muted/50">
+            {showThumb ? (
+              <img data-preview-thumb={item.path} src={item.thumb || item.url} alt="" loading="lazy" className="size-full object-cover" />
+            ) : (
+              <FileIcon item={item} className="size-12" />
+            )}
+          </div>
+          <TruncatedText
+            text={item.name}
+            preserveExtension={!item.isDir}
+            lines={2}
+            className="w-full text-center text-xs leading-4"
+          />
+        </button>
+      </div>
+    </WithContextMenu>
+  );
+}
+
 function GridView({ items, onOpen, actionsFor, selection }: Props & { items: FileItem[] }) {
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3">
       {items.map((item) => {
         const actions = actionsFor(item);
         const checked = selection?.selected.has(item.path) ?? false;
-        const showThumb = !item.isDir && (item.thumb || (fileKind(item) === "image" && item.url));
         return (
-          <WithContextMenu key={item.path} actions={actions}>
-            <div
-              className={cn(
-                "group relative flex flex-col items-center gap-2 rounded-xl border bg-card p-3 transition-colors hover:bg-muted/60",
-                checked && "border-primary bg-muted",
-              )}
-              onDoubleClick={() => onOpen(item)}
-            >
-              {selection && (
-                <Checkbox
-                  aria-label={t("选择 {name}", { name: item.name })}
-                  className={cn("absolute top-2 left-2 bg-background", !checked && "opacity-0 group-hover:opacity-100")}
-                  checked={checked}
-                  onCheckedChange={() => selection.onChange(toggle(selection.selected, item.path))}
-                />
-              )}
-              <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 has-aria-expanded:opacity-100">
-                <RowMenu actions={actions} />
-              </div>
-              <button type="button" className="flex w-full flex-col items-center gap-2" onClick={() => onOpen(item)}>
-                <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-muted/50">
-                  {showThumb ? (
-                    <img src={item.thumb || item.url} alt="" loading="lazy" className="size-full object-cover" />
-                  ) : (
-                    <FileIcon item={item} className="size-12" />
-                  )}
-                </div>
-                <TruncatedText
-                  text={item.name}
-                  preserveExtension={!item.isDir}
-                  lines={2}
-                  className="w-full text-center text-xs leading-4"
-                />
-              </button>
-            </div>
-          </WithContextMenu>
+          <GridCard
+            key={item.path}
+            item={item}
+            actions={actions}
+            checked={checked}
+            selection={selection}
+            onOpen={onOpen}
+          />
         );
       })}
     </div>
