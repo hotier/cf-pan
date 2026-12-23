@@ -2,6 +2,7 @@ const messages: Record<string, string> = {
   // Language / theme toggles
   "切换语言": "Switch language",
   "切换主题": "Toggle theme",
+  "切换侧边栏": "Toggle sidebar",
   "浅色": "Light",
   "深色": "Dark",
   "跟随系统": "System",
@@ -19,6 +20,7 @@ const messages: Record<string, string> = {
   "应用可能刚刚更新或网络异常，请刷新页面重试。": "The app may have just been updated or the network is unavailable. Please refresh the page and try again.",
   "刷新页面": "Refresh page",
   "返回首页": "Back to home",
+  "返回": "Back",
 
   // Login / setup
   "登录": "Sign in",
@@ -117,12 +119,18 @@ const messages: Record<string, string> = {
   "此分享已加密": "This share is password-protected",
   "提取码": "Access code",
   "提取码错误": "Incorrect access code",
+  "需要提取码": "Access code required",
   "预览": "Preview",
   "下载": "Download",
   "分享已过期": "This share has expired",
+  "此分享链接已过期，请联系分享者获取新的链接。": "This share link has expired. Contact the person who shared it for a new link.",
   "分享不存在或已被取消": "This share does not exist or has been removed",
+  "请确认链接是否完整，或联系分享者重新获取。": "Check that the link is complete, or contact the person who shared it.",
+  "无法访问该分享": "Unable to access this share",
   "列表视图": "List view",
   "网格视图": "Grid view",
+  "切换到列表视图": "Switch to list view",
+  "切换到网格视图": "Switch to grid view",
   "有效期至 {date}": "Expires {date}",
 
   // S3 keys

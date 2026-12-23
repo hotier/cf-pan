@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { infoKey } from "@/hooks/use-auth";
 import { api, errorMessage } from "@/lib/api";
 import { copyText, s3Url, webdavUrl } from "@/lib/clipboard";
@@ -176,16 +177,21 @@ export function SettingsPage() {
                     disabled={!form.s3Enabled}
                     onChange={(e) => set("s3Buckets", form.s3Buckets.map((x, j) => (j === i ? { ...x, path: e.target.value } : x)))}
                   />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t("删除 Bucket")}
-                    disabled={!form.s3Enabled}
-                    onClick={() => set("s3Buckets", form.s3Buckets.filter((_, j) => j !== i))}
-                  >
-                    <Trash2 />
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("删除 Bucket")}
+                        disabled={!form.s3Enabled}
+                        onClick={() => set("s3Buckets", form.s3Buckets.filter((_, j) => j !== i))}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t("删除 Bucket")}</TooltipContent>
+                  </Tooltip>
                 </div>
               ))}
               <div>

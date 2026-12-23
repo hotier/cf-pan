@@ -1,9 +1,10 @@
 import { normalizePath, joinPath } from "@cf-pan/sdk";
 import { Hono } from "hono";
-import type { AppEnv } from "../env";
+import type { AppEnv, Env } from "../env";
 import { currentUser, requirePerm, toReal, toUserPath } from "../lib/auth";
-import { randomId, safeEqual, sha256 } from "../lib/crypto";
+import { decryptSecret, encryptSecret, randomId, safeEqual, sha256 } from "../lib/crypto";
 import { ApiError, badRequest, notFound, ok, readJson } from "../lib/http";
+import { getSecret } from "../lib/settings";
 import { VFS } from "../fs/vfs";
 import { toItem } from "./fs";
 
@@ -21,6 +22,18 @@ interface ShareRow {
 }
 
 const hashSharePassword = (id: string, pw: string) => sha256(`share:${id}:${pw}`);
+const encryptedPrefix = (id: string) => `${id}:`;
+
+async function encryptSharePassword(env: Env, id: string, pw: string): Promise<string> {
+  return encryptSecret(await getSecret(env), `${encryptedPrefix(id)}${pw}`);
+}
+
+async function decryptSharePassword(env: Env, id: string, stored: string): Promise<string | null> {
+  const plain = await decryptSecret(await getSecret(env), stored);
+  if (!plain) return null;
+  const prefix = encryptedPrefix(id);
+  return plain.startsWith(prefix) ? plain.slice(prefix.length) : null;
+}
 
 export const shareRoutes = new Hono<AppEnv>()
   .get("/", async (c) => {
@@ -33,17 +46,23 @@ export const shareRoutes = new Hono<AppEnv>()
     const { results } = await q.all<ShareRow>();
     return ok(
       c,
-      results.map((r) => ({
-        id: r.id,
-        path: toUserPath(user, r.path),
-        name: r.name,
-        isDir: !!r.is_dir,
-        hasPassword: !!r.password,
-        expiresAt: r.expires_at,
-        createdAt: r.created_at,
-        views: r.views,
-        creator: r.username ?? "",
-      })),
+      await Promise.all(
+        results.map(async (r) => {
+          const password = r.password?.startsWith("v1.") ? await decryptSharePassword(c.env, r.id, r.password) : null;
+          return {
+            id: r.id,
+            path: toUserPath(user, r.path),
+            name: r.name,
+            isDir: !!r.is_dir,
+            hasPassword: !!r.password,
+            password,
+            expiresAt: r.expires_at,
+            createdAt: r.created_at,
+            views: r.views,
+            creator: r.username ?? "",
+          };
+        }),
+      ),
     );
   })
 
@@ -57,14 +76,67 @@ export const shareRoutes = new Hono<AppEnv>()
     const id = randomId(10);
     const now = Date.now();
     const expiresAt = body.expiresIn && body.expiresIn > 0 ? now + body.expiresIn * 1000 : null;
-    const pw = body.password ? await hashSharePassword(id, body.password) : null;
+    const pw = body.password ? await encryptSharePassword(c.env, id, body.password) : null;
     const name = entry.name || "root";
     await c.env.DB.prepare(
       "INSERT INTO shares (id, path, name, is_dir, password, expires_at, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
       .bind(id, real, name, entry.isDir ? 1 : 0, pw, expiresAt, user.id, now)
       .run();
-    return ok(c, { id, path: toUserPath(user, real), name, isDir: entry.isDir, hasPassword: !!pw, expiresAt, createdAt: now, views: 0, creator: user.username }, 201);
+    return ok(
+      c,
+      {
+        id,
+        path: toUserPath(user, real),
+        name,
+        isDir: entry.isDir,
+        hasPassword: !!pw,
+        password: body.password || null,
+        expiresAt,
+        createdAt: now,
+        views: 0,
+        creator: user.username,
+      },
+      201,
+    );
+  })
+
+  .patch("/:id", async (c) => {
+    const user = currentUser(c);
+    const id = c.req.param("id");
+    const body = await readJson<{ password?: unknown; expiresIn?: unknown }>(c);
+    if (body.password !== undefined && body.password !== null && typeof body.password !== "string") {
+      throw badRequest("password must be a string");
+    }
+    if (
+      body.expiresIn !== undefined &&
+      body.expiresIn !== null &&
+      (typeof body.expiresIn !== "number" || !Number.isFinite(body.expiresIn) || body.expiresIn < 0)
+    ) {
+      throw badRequest("expiresIn must be a non-negative number");
+    }
+    const own =
+      user.role === "admin"
+        ? c.env.DB.prepare("SELECT id, password, expires_at FROM shares WHERE id = ?").bind(id)
+        : c.env.DB.prepare("SELECT id, password, expires_at FROM shares WHERE id = ? AND user_id = ?").bind(id, user.id);
+    const row = await own.first<{ id: string; password: string | null; expires_at: number | null }>();
+    if (!row) throw notFound("share not found");
+
+    let hashed = row.password;
+    let expiresAt = row.expires_at;
+    if (body.password !== undefined) {
+      hashed =
+        typeof body.password === "string" && body.password.length > 0
+          ? await encryptSharePassword(c.env, id, body.password)
+          : null;
+    }
+    if (body.expiresIn !== undefined) {
+      expiresAt = typeof body.expiresIn === "number" && body.expiresIn > 0 ? Date.now() + body.expiresIn * 1000 : null;
+    }
+    await c.env.DB.prepare("UPDATE shares SET password = ?, expires_at = ? WHERE id = ?")
+      .bind(hashed, expiresAt, id)
+      .run();
+    return ok(c, { hasPassword: !!hashed, expiresAt });
   })
 
   .delete("/:id", async (c) => {
@@ -87,7 +159,10 @@ export const publicShareRoutes = new Hono<AppEnv>().get("/:id", async (c) => {
   if (share.password) {
     const pw = c.req.query("password");
     if (!pw) throw new ApiError(401, "PASSWORD_REQUIRED", "password required");
-    if (!safeEqual(await hashSharePassword(id, pw), share.password)) throw new ApiError(403, "WRONG_PASSWORD", "wrong password");
+    const valid = share.password.startsWith("v1.")
+      ? await decryptSharePassword(c.env, id, share.password).then((actual) => actual !== null && safeEqual(actual, pw))
+      : safeEqual(await hashSharePassword(id, pw), share.password);
+    if (!valid) throw new ApiError(403, "WRONG_PASSWORD", "wrong password");
   }
   // The owner may have been disabled or deleted since.
   const owner = await c.env.DB.prepare("SELECT disabled FROM users WHERE id = ?").bind(share.user_id).first<{ disabled: number }>();

@@ -69,6 +69,7 @@ const messages: Record<string, string> = {
 
   // components/files/share-dialog.tsx
   "永久有效": "Never expires",
+  "保持当前有效期": "Keep current expiry",
   "1 小时": "1 hour",
   "1 天": "1 day",
   "{n} 天": "{n} days",
@@ -77,9 +78,14 @@ const messages: Record<string, string> = {
   "提取码：{password}": "Access code: {password}",
   "提取码（可选）": "Access code (optional)",
   "留空则无需密码": "Leave blank for no access code",
+  "留空则清除提取码": "Leave blank to remove the access code",
+  "旧提取码无法回显，留空则保持不变": "Previous access code cannot be shown; leave blank to keep it",
+  "随机生成": "Generate",
   "有效期": "Expires after",
   "完成": "Done",
   "创建分享": "Create link",
+  "编辑分享": "Edit share",
+  "分享设置已更新": "Share settings updated",
 
   // components/files/upload-panel.tsx
   "等待中": "Waiting",

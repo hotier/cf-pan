@@ -5,6 +5,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/component
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { fileKind, formatDate, formatSize } from "@/lib/format";
 import type { FileItem } from "@/lib/types";
@@ -58,18 +59,27 @@ export function FileView(props: Props) {
       </div>
     );
   }
-  return view === "grid" ? <GridView {...props} items={items} /> : <ListView {...props} items={items} />;
+  return (
+    <div key={view} className="animate-in fade-in-0 duration-200">
+      {view === "grid" ? <GridView {...props} items={items} /> : <ListView {...props} items={items} />}
+    </div>
+  );
 }
 
 function RowMenu({ actions }: { actions: FileAction[] }) {
   if (actions.length === 0) return null;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={t("更多操作")} onClick={(e) => e.stopPropagation()}>
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label={t("更多操作")} onClick={(e) => e.stopPropagation()}>
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{t("更多操作")}</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
         <DropdownActions actions={actions} />
       </DropdownMenuContent>
@@ -155,7 +165,7 @@ function ListView({ items, sort, onSortChange, onOpen, actionsFor, selection }: 
                     onClick={() => onOpen(item)}
                   >
                     <FileIcon item={item} className="size-5 shrink-0" />
-                    <span className="truncate">{item.name}</span>
+                    <span className="truncate" title={item.name}>{item.name}</span>
                   </button>
                 </TableCell>
                 <TableCell className="hidden text-muted-foreground tabular-nums sm:table-cell">

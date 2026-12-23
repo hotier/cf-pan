@@ -5,9 +5,7 @@ import {
   ExternalLink,
   FolderInput,
   FolderPlus,
-  LayoutGrid,
   Link2,
-  List,
   Pencil,
   RefreshCw,
   Share2,
@@ -22,13 +20,14 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { FileAction } from "@/components/files/actions";
 import { DestinationDialog } from "@/components/files/destination-dialog";
 import { FileView, sortItems, type SortState, type ViewMode } from "@/components/files/file-view";
+import { ViewToggle } from "@/components/files/view-toggle";
 import { NameDialog } from "@/components/files/name-dialog";
 import { PathBreadcrumb } from "@/components/files/path-breadcrumb";
 import { PreviewDialog } from "@/components/files/preview-dialog";
 import { ShareDialog } from "@/components/files/share-dialog";
 import { UploadPanel } from "@/components/files/upload-panel";
 import { Button } from "@/components/ui/button";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/use-auth";
 import { api, errorMessage } from "@/lib/api";
 import { absoluteUrl, encodePath, joinPath, parentPath, withQuery } from "@/lib/format";
@@ -185,17 +184,15 @@ export function FilesPage() {
               <FolderPlus /> {t("新建文件夹")}
             </Button>
           )}
-          <Button size="icon-sm" variant="outline" aria-label={t("刷新")} disabled={list.isFetching} onClick={refresh}>
-            <RefreshCw className={cn(list.isFetching && "animate-spin")} />
-          </Button>
-          <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && setView(v as ViewMode)}>
-            <ToggleGroupItem value="list" aria-label={t("列表视图")}>
-              <List />
-            </ToggleGroupItem>
-            <ToggleGroupItem value="grid" aria-label={t("网格视图")}>
-              <LayoutGrid />
-            </ToggleGroupItem>
-          </ToggleGroup>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button size="icon-sm" variant="outline" aria-label={t("刷新")} disabled={list.isFetching} onClick={refresh}>
+                <RefreshCw className={cn(list.isFetching && "animate-spin")} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t("刷新")}</TooltipContent>
+          </Tooltip>
+          <ViewToggle view={view} onChange={setView} />
         </div>
       </div>
 
@@ -218,9 +215,14 @@ export function FilesPage() {
                 <Trash2 /> {t("删除")}
               </Button>
             )}
-            <Button size="icon-sm" variant="ghost" aria-label={t("取消选择")} onClick={() => setSelected(new Set())}>
-              <X />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button size="icon-sm" variant="ghost" aria-label={t("取消选择")} onClick={() => setSelected(new Set())}>
+                  <X />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t("取消选择")}</TooltipContent>
+            </Tooltip>
           </div>
         </div>
       )}

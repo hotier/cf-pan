@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatSize } from "@/lib/format";
 import { cancelUpload, clearFinishedUploads, useUploads, type UploadTask } from "@/lib/upload";
 import { t } from "@/lib/i18n";
@@ -48,13 +49,23 @@ export function UploadPanel() {
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <span className="text-sm font-medium">{active > 0 ? t("正在上传 {count} 个文件", { count: active }) : t("上传完成")}</span>
         <div className="ml-auto flex items-center">
-          <Button variant="ghost" size="icon-sm" aria-label={collapsed ? t("展开") : t("收起")} onClick={() => setCollapsed(!collapsed)}>
-            {collapsed ? <ChevronUp /> : <ChevronDown />}
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={collapsed ? t("展开") : t("收起")} onClick={() => setCollapsed(!collapsed)}>
+                {collapsed ? <ChevronUp /> : <ChevronDown />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{collapsed ? t("展开") : t("收起")}</TooltipContent>
+          </Tooltip>
           {active === 0 && (
-            <Button variant="ghost" size="icon-sm" aria-label={t("关闭")} onClick={clearFinishedUploads}>
-              <X />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label={t("关闭")} onClick={clearFinishedUploads}>
+                  <X />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t("关闭")}</TooltipContent>
+            </Tooltip>
           )}
         </div>
       </div>
@@ -71,9 +82,14 @@ export function UploadPanel() {
                       {task.file.name}
                     </span>
                     {(task.status === "pending" || task.status === "uploading") && (
-                      <Button variant="ghost" size="icon-xs" aria-label={t("取消")} onClick={() => cancelUpload(task.id)}>
-                        <X />
-                      </Button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button variant="ghost" size="icon-xs" aria-label={t("取消")} onClick={() => cancelUpload(task.id)}>
+                            <X />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("取消")}</TooltipContent>
+                      </Tooltip>
                     )}
                   </div>
                   {task.status === "uploading" && <Progress value={pct} className="h-1.5" />}

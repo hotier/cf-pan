@@ -204,8 +204,11 @@ form because SigV4 needs it as an HMAC key.
 |---|---|---|---|
 | GET | `/api/shares` | – | `Share[]` (own; admins: all) |
 | POST | `/api/shares` | `{ path, password?, expiresIn? }` (seconds) | `Share` |
+| PATCH | `/api/shares/:id` | `{ password?: string \| null, expiresIn?: number \| null }` (password empty/null clears; expiresIn 0/null means permanent; omitted fields unchanged) | `{ hasPassword, expiresAt }` |
 | DELETE | `/api/shares/:id` | – | `{}` |
 | GET | `/api/s/:id` | `?path=/sub&password=…` | `{ share: { id, name, isDir, expiresAt }, path, items?: FileItem[], item?: FileItem }` |
+
+`Share` includes `password: string | null` (decrypted access code, returned only to the owner/admin for editing; legacy hash-only shares return `null`). Share access codes are encrypted at rest with the server secret.
 
 `/api/s/:id` errors: `PASSWORD_REQUIRED` (401), `WRONG_PASSWORD` (403), `EXPIRED` (410).
 `path` is relative to the shared folder. Item `url`s are signed and need no further auth.

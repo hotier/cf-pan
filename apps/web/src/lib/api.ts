@@ -145,6 +145,11 @@ export const api = {
     create: (path: string, password?: string, expiresIn?: number) =>
       request<Share>("/shares", { body: { path, password: password || undefined, expiresIn } }),
     remove: (id: string) => request<Empty>(`/shares/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    update: (id: string, input: { password?: string | null; expiresIn?: number | null }) =>
+      request<{ hasPassword: boolean; expiresAt: number | null }>(`/shares/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: input,
+      }),
     view: (id: string, path: string, password?: string) =>
       request<ShareView>(`/s/${encodeURIComponent(id)}`, { query: { path, password }, silent: true }),
   },
