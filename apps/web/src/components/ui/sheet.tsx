@@ -3,6 +3,8 @@ import { cn } from "cn"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { t } from "@/lib/i18n"
 import { XIcon } from "lucide-react"
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -67,17 +69,22 @@ function SheetContent({
       >
         {children}
         {showCloseButton && (
-          <SheetPrimitive.Close data-slot="sheet-close" asChild>
-            <Button
-              variant="ghost"
-              className="absolute top-3 right-3"
-              size="icon-sm"
-            >
-              <XIcon
-              />
-              <span className="sr-only">Close</span>
-            </Button>
-          </SheetPrimitive.Close>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <SheetPrimitive.Close data-slot="sheet-close" asChild>
+                <Button
+                  variant="ghost"
+                  className="absolute top-3 right-3"
+                  size="icon-sm"
+                >
+                  <XIcon
+                  />
+                  <span className="sr-only">{t("关闭")}</span>
+                </Button>
+              </SheetPrimitive.Close>
+            </TooltipTrigger>
+            <TooltipContent>{t("关闭")}</TooltipContent>
+          </Tooltip>
         )}
       </SheetPrimitive.Content>
     </SheetPortal>

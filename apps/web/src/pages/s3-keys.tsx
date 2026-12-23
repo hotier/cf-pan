@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, errorMessage } from "@/lib/api";
 import { copyText, s3Url } from "@/lib/clipboard";
 import { formatDate } from "@/lib/format";
@@ -25,9 +26,14 @@ function CopyField({ label, value, secret }: { label: string; value: string; sec
       <Label>{label}</Label>
       <div className="flex gap-2">
         <Input readOnly value={value} className="font-mono text-xs" type={secret ? "text" : undefined} onFocus={(e) => e.currentTarget.select()} />
-        <Button type="button" variant="outline" size="icon" aria-label={t("复制{label}", { label })} onClick={() => copyText(value, t("{label}已复制", { label }))}>
-          <Copy />
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button type="button" variant="outline" size="icon" aria-label={t("复制{label}", { label })} onClick={() => copyText(value, t("{label}已复制", { label }))}>
+              <Copy />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t("复制{label}", { label })}</TooltipContent>
+        </Tooltip>
       </div>
     </div>
   );
@@ -141,18 +147,28 @@ export function S3KeysPage() {
                   {data.keys.map((k) => (
                     <TableRow key={k.accessKey}>
                       <TableCell className="font-mono text-xs">{k.accessKey}</TableCell>
-                      <TableCell className="max-w-40 truncate">{k.name || <span className="text-muted-foreground">—</span>}</TableCell>
+                      <TableCell className="max-w-40 truncate" title={k.name || undefined}>{k.name || <span className="text-muted-foreground">—</span>}</TableCell>
                       <TableCell className="hidden text-muted-foreground tabular-nums sm:table-cell">{formatDate(k.createdAt)}</TableCell>
                       <TableCell className="hidden text-muted-foreground tabular-nums md:table-cell">
                         {k.lastUsedAt ? formatDate(k.lastUsedAt) : t("从未")}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button variant="ghost" size="icon-sm" aria-label={t("复制 Access Key ID")} onClick={() => copyText(k.accessKey, t("Access Key ID 已复制"))}>
-                          <Copy />
-                        </Button>
-                        <Button variant="ghost" size="icon-sm" aria-label={t("删除")} className="text-destructive" onClick={() => setDeleting(k)}>
-                          <Trash2 />
-                        </Button>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button variant="ghost" size="icon-sm" aria-label={t("复制 Access Key ID")} onClick={() => copyText(k.accessKey, t("Access Key ID 已复制"))}>
+                              <Copy />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>{t("复制 Access Key ID")}</TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button variant="ghost" size="icon-sm" aria-label={t("删除")} className="text-destructive" onClick={() => setDeleting(k)}>
+                              <Trash2 />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>{t("删除")}</TooltipContent>
+                        </Tooltip>
                       </TableCell>
                     </TableRow>
                   ))}

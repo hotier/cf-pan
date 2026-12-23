@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, ExternalLink, Lock, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, Lock, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FileIcon } from "@/components/files/file-icon";
-import { shareUrl } from "@/components/files/share-dialog";
+import { ShareDialog, shareUrl } from "@/components/files/share-dialog";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/use-auth";
 import { api, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -20,6 +21,7 @@ export function SharesPage() {
   const qc = useQueryClient();
   const { isAdmin } = useAuth();
   const [deleting, setDeleting] = useState<Share | null>(null);
+  const [editing, setEditing] = useState<Share | null>(null);
   const { data, isPending, error } = useQuery({ queryKey: ["shares"], queryFn: api.shares.list });
 
   const remove = useMutation({
@@ -45,14 +47,15 @@ export function SharesPage() {
         <p className="py-16 text-center text-sm text-muted-foreground">{t("还没有分享。在文件列表中选择「分享」即可创建。")}</p>
       ) : (
         <div className="rounded-lg border">
-          <Table>
+          <Table className="table-fixed">
             <TableHeader>
               <TableRow>
                 <TableHead>{t("文件")}</TableHead>
-                <TableHead className="hidden md:table-cell">{t("创建者")}</TableHead>
-                <TableHead className="hidden sm:table-cell">{t("过期时间")}</TableHead>
-                <TableHead className="hidden w-20 sm:table-cell">{t("访问次数")}</TableHead>
-                <TableHead className="w-28" />
+                <TableHead className="hidden w-28 lg:table-cell">{t("创建者")}</TableHead>
+                <TableHead className="hidden w-36 xl:table-cell">{t("创建时间")}</TableHead>
+                <TableHead className="hidden w-36 md:table-cell">{t("过期时间")}</TableHead>
+                <TableHead className="hidden w-20 lg:table-cell">{t("访问次数")}</TableHead>
+                <TableHead className="w-36" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -60,41 +63,74 @@ export function SharesPage() {
                 const expired = s.expiresAt !== null && s.expiresAt < now;
                 return (
                   <TableRow key={s.id}>
-                    <TableCell className="max-w-0">
+                    <TableCell>
                       <div className="flex min-w-0 items-center gap-2">
                         <FileIcon item={s} className="size-5 shrink-0" />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="truncate font-medium">{s.name}</span>
-                            {s.hasPassword && <Lock className="size-3.5 shrink-0 text-muted-foreground" />}
-                            {expired && <Badge variant="destructive">{t("已过期")}</Badge>}
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate font-medium" title={s.name}>{s.name}</span>
+                            {s.hasPassword && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Lock className="size-3.5 shrink-0 text-muted-foreground" />
+                                </TooltipTrigger>
+                                <TooltipContent>{t("需要提取码")}</TooltipContent>
+                              </Tooltip>
+                            )}
                           </div>
-                          <div className="truncate text-xs text-muted-foreground">{s.path}</div>
+                          <div className="truncate text-xs text-muted-foreground" title={s.path}>{s.path}</div>
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="hidden text-muted-foreground md:table-cell">{s.creator}</TableCell>
-                    <TableCell className="hidden text-muted-foreground tabular-nums sm:table-cell">
-                      {s.expiresAt ? formatDate(s.expiresAt) : t("永久")}
+                    <TableCell className="hidden truncate text-muted-foreground lg:table-cell" title={s.creator}>{s.creator}</TableCell>
+                    <TableCell className="hidden text-muted-foreground tabular-nums xl:table-cell">{formatDate(s.createdAt)}</TableCell>
+                    <TableCell className="hidden text-muted-foreground tabular-nums md:table-cell">
+                      <div className="flex flex-col items-start gap-1">
+                        <span>{s.expiresAt ? formatDate(s.expiresAt) : t("永久")}</span>
+                        {expired && <Badge variant="destructive">{t("已过期")}</Badge>}
+                      </div>
                     </TableCell>
-                    <TableCell className="hidden tabular-nums sm:table-cell">{s.views}</TableCell>
+                    <TableCell className="hidden tabular-nums lg:table-cell">{s.views}</TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("复制链接")}
-                        onClick={() => navigator.clipboard.writeText(shareUrl(s.id)).then(() => toast.success(t("链接已复制")))}
-                      >
-                        <Copy />
-                      </Button>
-                      <Button variant="ghost" size="icon-sm" aria-label={t("打开")} asChild>
-                        <a href={shareUrl(s.id)} target="_blank" rel="noreferrer">
-                          <ExternalLink />
-                        </a>
-                      </Button>
-                      <Button variant="ghost" size="icon-sm" aria-label={t("取消分享")} className="text-destructive" onClick={() => setDeleting(s)}>
-                        <Trash2 />
-                      </Button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t("复制链接")}
+                            onClick={() => navigator.clipboard.writeText(shareUrl(s.id)).then(() => toast.success(t("链接已复制")))}
+                          >
+                            <Copy />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("复制链接")}</TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button variant="ghost" size="icon-sm" aria-label={t("打开")} asChild>
+                            <a href={shareUrl(s.id)} target="_blank" rel="noreferrer">
+                              <ExternalLink />
+                            </a>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("打开")}</TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button variant="ghost" size="icon-sm" aria-label={t("编辑分享")} onClick={() => setEditing(s)}>
+                            <Pencil />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("编辑分享")}</TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button variant="ghost" size="icon-sm" aria-label={t("取消分享")} className="text-destructive" onClick={() => setDeleting(s)}>
+                            <Trash2 />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("取消分享")}</TooltipContent>
+                      </Tooltip>
                     </TableCell>
                   </TableRow>
                 );
@@ -103,6 +139,7 @@ export function SharesPage() {
           </Table>
         </div>
       )}
+      <ShareDialog share={editing} onOpenChange={(o) => !o && setEditing(null)} />
       <ConfirmDialog
         open={!!deleting}
         title={t("取消分享？")}

@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/use-auth";
 import { api, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -241,29 +242,43 @@ export function UsersPage() {
                   </TableCell>
                   <TableCell className="hidden text-muted-foreground tabular-nums lg:table-cell">{formatDate(u.createdAt)}</TableCell>
                   <TableCell className="text-right">
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("重置双因素认证")}
-                      title={t("重置双因素认证")}
-                      disabled={!u.totpEnabled}
-                      onClick={() => setResetting(u)}
-                    >
-                      <KeyRound />
-                    </Button>
-                    <Button variant="ghost" size="icon-sm" aria-label={t("编辑")} onClick={() => setEditing(u)}>
-                      <Pencil />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("删除")}
-                      className="text-destructive"
-                      disabled={u.id === me?.id}
-                      onClick={() => setDeleting(u)}
-                    >
-                      <Trash2 />
-                    </Button>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("重置双因素认证")}
+                          disabled={!u.totpEnabled}
+                          onClick={() => setResetting(u)}
+                        >
+                          <KeyRound />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t("重置双因素认证")}</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button variant="ghost" size="icon-sm" aria-label={t("编辑")} onClick={() => setEditing(u)}>
+                          <Pencil />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t("编辑")}</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("删除")}
+                          className="text-destructive"
+                          disabled={u.id === me?.id}
+                          onClick={() => setDeleting(u)}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{t("删除")}</TooltipContent>
+                    </Tooltip>
                   </TableCell>
                 </TableRow>
               ))}

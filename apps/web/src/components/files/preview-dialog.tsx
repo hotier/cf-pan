@@ -46,7 +46,7 @@ function SheetView({ data }: { data: SpreadsheetData }) {
       {sheet.rows.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted-foreground">{t("此工作表为空")}</p>
       ) : (
-        <div className="max-h-[65vh] w-full max-w-full min-w-0 overflow-auto rounded-lg border">
+        <div className="max-h-[var(--preview-max-h)] w-full max-w-full min-w-0 overflow-auto rounded-lg border">
           <table className="w-max border-collapse text-xs">
             <thead>
               <tr>
@@ -98,7 +98,7 @@ function SheetPreview({ url, size }: { url: string; size: number }) {
     staleTime: Infinity,
   });
   if (tooLarge) return <p className="py-10 text-center text-sm text-muted-foreground">{t("文件过大，无法预览")}</p>;
-  if (isPending) return <Skeleton className="h-[60vh] w-full" />;
+  if (isPending) return <Skeleton className="h-[min(60vh,var(--preview-max-h))] w-full" />;
   if (error) return <p className="text-sm text-destructive">{t("无法加载文件内容：{error}", { error: error.message })}</p>;
   return <SheetView data={data} />;
 }
@@ -142,10 +142,10 @@ function TextPreview({ url, size }: { url: string; size: number }) {
     },
     staleTime: Infinity,
   });
-  if (isPending) return <Skeleton className="h-[60vh] w-full" />;
+  if (isPending) return <Skeleton className="h-[min(60vh,var(--preview-max-h))] w-full" />;
   if (error) return <p className="text-sm text-destructive">{t("无法加载文件内容：{error}", { error: error.message })}</p>;
   return (
-    <pre className="max-h-[70vh] overflow-auto rounded-lg bg-muted p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all">
+    <pre className="max-h-[var(--preview-max-h)] overflow-auto rounded-lg bg-muted p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all">
       {data}
       {size > TEXT_LIMIT && "\n\n… " + t("文件过大，仅显示前 1 MB")}
     </pre>
@@ -168,9 +168,9 @@ function MediaPreview({ kind, name, url }: { kind: "image" | "video" | "audio"; 
   };
   switch (kind) {
     case "image":
-      return <img src={src} alt={name} onError={onError} className="mx-auto max-h-[75vh] max-w-full rounded-lg object-contain" />;
+      return <img src={src} alt={name} onError={onError} className="mx-auto max-h-[var(--preview-max-h)] max-w-full rounded-lg object-contain" />;
     case "video":
-      return <video src={src} controls autoPlay onError={onError} className="max-h-[75vh] w-full rounded-lg bg-black" />;
+      return <video src={src} controls autoPlay onError={onError} className="max-h-[var(--preview-max-h)] w-full max-w-full rounded-lg bg-black object-contain" />;
     case "audio":
       return <audio src={src} controls autoPlay onError={onError} className="w-full" />;
   }
@@ -202,7 +202,7 @@ function kindLabel(kind: FileKind): string {
 }
 
 /** 类型 + 扩展名，例如 "表格 · XLSX"；未知类型回退到 MIME。 */
-function typeLabel(item: FileItem): string {
+export function typeLabel(item: FileItem): string {
   const kind = fileKind(item);
   const dot = item.name.lastIndexOf(".");
   const ext = dot > 0 ? item.name.slice(dot + 1).toUpperCase() : "";
@@ -210,19 +210,22 @@ function typeLabel(item: FileItem): string {
   return ext ? `${kindLabel(kind)} · ${ext}` : kindLabel(kind);
 }
 
-function FileInfo({
+export function FileInfo({
   item,
   onShare,
   onRename,
+  showDownload = true,
 }: {
   item: FileItem;
   onShare?: (item: FileItem) => void;
   onRename?: (item: FileItem) => void;
+  showDownload?: boolean;
 }) {
   const type = typeLabel(item);
   const size = formatSize(item.size);
   const modified = formatDate(item.modified);
   const created = formatDate(item.created);
+  const hasActions = showDownload || onShare || onRename;
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
@@ -235,33 +238,40 @@ function FileInfo({
         <dt className="text-muted-foreground">{t("创建时间")}</dt>
         <dd className="min-w-0 truncate" title={created}>{created}</dd>
       </dl>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" asChild>
-          <a href={withQuery(item.url!, "dl", "1")}>
-            <Download /> {t("下载")}
-          </a>
-        </Button>
-        {onShare && (
-          <Button variant="outline" size="sm" onClick={() => onShare(item)}>
-            <Share2 /> {t("分享")}
-          </Button>
-        )}
-        {onRename && (
-          <Button variant="outline" size="sm" onClick={() => onRename(item)}>
-            <Pencil /> {t("重命名")}
-          </Button>
-        )}
-      </div>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4">
-        <dt className="shrink-0 text-muted-foreground">{t("路径")}</dt>
-        <dd className="min-w-0 truncate" title={item.path}>{item.path}</dd>
-      </dl>
+      {item.path && item.path !== "/" && (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4">
+          <dt className="shrink-0 text-muted-foreground">{t("路径")}</dt>
+          <dd className="min-w-0 truncate" title={item.path}>{item.path}</dd>
+        </dl>
+      )}
+      {hasActions && (
+        <div className="flex flex-wrap items-center gap-2 border-t pt-2.5">
+          {showDownload && (
+            <Button variant="outline" size="sm" asChild>
+              <a href={withQuery(item.url!, "dl", "1")}>
+                <Download /> {t("下载")}
+              </a>
+            </Button>
+          )}
+          {onShare && (
+            <Button variant="outline" size="sm" onClick={() => onShare(item)}>
+              <Share2 /> {t("分享")}
+            </Button>
+          )}
+          {onRename && (
+            <Button variant="outline" size="sm" onClick={() => onRename(item)}>
+              <Pencil /> {t("重命名")}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function PreviewBody({ item }: { item: FileItem }) {
-  const raw = item.url!;
+export function PreviewBody({ item }: { item: FileItem }) {
+  if (!item.url) return <p className="py-10 text-center text-sm text-muted-foreground">{t("该文件类型暂不支持预览")}</p>;
+  const raw = item.url;
   // Header-sensitive types always go through the Worker: fetch() needs same-origin/CORS,
   // and iframes turn into downloads when the upstream sends Content-Disposition: attachment.
   const proxied = withQuery(raw, "proxy", "1");
@@ -272,7 +282,7 @@ function PreviewBody({ item }: { item: FileItem }) {
     case "audio":
       return <MediaPreview key={raw} kind={kind} name={item.name} url={raw} />;
     case "pdf":
-      return <iframe src={proxied} title={item.name} className="h-[75vh] w-full rounded-lg border" />;
+      return <iframe src={proxied} title={item.name} className="h-[var(--preview-max-h)] w-full rounded-lg border" />;
     case "text":
     case "code":
       return <TextPreview url={proxied} size={item.size} />;
@@ -296,7 +306,7 @@ export function PreviewDialog({
 }) {
   return (
     <Dialog open={!!item} onOpenChange={onOpenChange}>
-      <DialogContent className="grid-cols-[minmax(0,1fr)] max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-h-[calc(100dvh-4rem)] sm:max-w-4xl">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-h-[calc(100dvh-4rem)] sm:max-w-4xl">
         {item?.url && (
           <>
             <DialogHeader className="gap-0 pr-8">
@@ -306,7 +316,9 @@ export function PreviewDialog({
               </DialogDescription>
             </DialogHeader>
             <FileInfo item={item} onShare={onShare} onRename={onRename} />
-            <PreviewBody item={item} />
+            <div className="min-h-0 min-w-0 overflow-auto [--preview-max-h:calc(100dvh-21rem)] sm:[--preview-max-h:calc(100dvh-19rem)]">
+              <PreviewBody item={item} />
+            </div>
           </>
         )}
       </DialogContent>

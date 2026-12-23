@@ -89,15 +89,15 @@ function UserMenu() {
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton size="lg">
-              <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground uppercase">
+            <SidebarMenuButton size="lg" tooltip={`${user.username} · ${user.role === "admin" ? t("管理员") : t("用户")}`}>
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground uppercase">
                 {user.username.slice(0, 1)}
               </div>
-              <div className="grid flex-1 text-left text-sm leading-tight">
+              <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
                 <span className="truncate font-medium">{user.username}</span>
                 <span className="truncate text-xs text-muted-foreground">{user.role === "admin" ? t("管理员") : t("用户")}</span>
               </div>
-              <ChevronsUpDown className="ml-auto size-4" />
+              <ChevronsUpDown className="ml-auto size-4 group-data-[collapsible=icon]:hidden" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-48">
@@ -153,7 +153,7 @@ export function AppLayout() {
         <SidebarHeader>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton size="lg" asChild>
+              <SidebarMenuButton size="lg" asChild tooltip={info?.siteTitle || "cf-pan"}>
                 <Link to="/files">
                   <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-orange-500 text-white">
                     <Cloud className="size-4" />

@@ -121,7 +121,7 @@ export function MountsPage() {
             <TableBody>
               {sorted.map((m) => (
                 <TableRow key={m.id}>
-                  <TableCell className="font-mono text-sm">{m.path}</TableCell>
+                  <TableCell>{m.path}</TableCell>
                   <TableCell>{driverName(m.driver)}</TableCell>
                   <TableCell>
                     <StatusBadge mount={m} />
@@ -129,14 +129,21 @@ export function MountsPage() {
                   <TableCell className="hidden text-muted-foreground md:table-cell">
                     {m.downloadMode === "proxy" ? t("代理") : m.downloadMode === "redirect" ? t("重定向") : t("默认")}
                   </TableCell>
-                  <TableCell className="hidden max-w-48 truncate text-muted-foreground lg:table-cell">{m.remark}</TableCell>
+                  <TableCell className="hidden max-w-48 truncate text-muted-foreground lg:table-cell" title={m.remark}>
+                    {m.remark}
+                  </TableCell>
                   <TableCell>
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon-sm" aria-label={t("操作")}>
-                          <MoreHorizontal />
-                        </Button>
-                      </DropdownMenuTrigger>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon-sm" aria-label={t("操作")}>
+                              <MoreHorizontal />
+                            </Button>
+                          </DropdownMenuTrigger>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("操作")}</TooltipContent>
+                      </Tooltip>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onSelect={() => setEditing(m)}>
                           <Pencil /> {t("编辑")}

@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, errorMessage, tokenStore } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { t } from "@/lib/i18n";
@@ -159,9 +160,14 @@ export function TwoFactorDialog({ open, onOpenChange }: { open: boolean; onOpenC
                 <Label>{t("无法扫描？手动输入密钥")}</Label>
                 <div className="flex gap-2">
                   <Input readOnly value={setup.secret} className="font-mono text-xs" />
-                  <Button type="button" variant="outline" size="sm" aria-label={t("复制密钥")} onClick={() => copyText(setup.secret, t("密钥已复制"))}>
-                    <Copy />
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button type="button" variant="outline" size="sm" aria-label={t("复制密钥")} onClick={() => copyText(setup.secret, t("密钥已复制"))}>
+                        <Copy />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t("复制密钥")}</TooltipContent>
+                  </Tooltip>
                 </div>
               </div>
               <form

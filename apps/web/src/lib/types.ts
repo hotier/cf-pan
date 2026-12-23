@@ -113,6 +113,8 @@ export interface Share {
   name: string;
   isDir: boolean;
   hasPassword: boolean;
+  /** Decrypted access code for the owner/admin; null when unset or for legacy hash-only shares. */
+  password: string | null;
   expiresAt: number | null;
   createdAt: number;
   views: number;
