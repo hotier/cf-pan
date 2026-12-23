@@ -19,6 +19,8 @@ export interface PreviewOrigin {
   itemPath: string;
   rect: FlipRect;
   src: string;
+  /** Intrinsic width / height of the thumbnail, used to land on the contained image bounds. */
+  aspect: number | null;
   /** The grid thumbnail; stays mounted under the preview dialog and moves with sorting. */
   element: HTMLElement | null;
 }
@@ -69,6 +71,34 @@ export function rectOf(el: Element): FlipRect {
   return toRect(el.getBoundingClientRect());
 }
 
+function imageAspect(img: HTMLImageElement | null | undefined): number | null {
+  if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+  return img.naturalWidth / img.naturalHeight;
+}
+
+/** The area inside a box's border, following any ancestor scale animation. */
+function innerRectOf(el: HTMLElement, outer: FlipRect): FlipRect {
+  const sx = el.offsetWidth ? outer.width / el.offsetWidth : 1;
+  const sy = el.offsetHeight ? outer.height / el.offsetHeight : 1;
+  return {
+    left: outer.left + el.clientLeft * sx,
+    top: outer.top + el.clientTop * sy,
+    width: el.clientWidth * sx,
+    height: el.clientHeight * sy,
+  };
+}
+
+/** Bounds of an image with `aspect` rendered with object-contain inside `box`. */
+function containRect(box: FlipRect, aspect: number): FlipRect {
+  const boxAspect = box.width / box.height;
+  if (aspect >= boxAspect) {
+    const height = box.width / aspect;
+    return { left: box.left, top: box.top + (box.height - height) / 2, width: box.width, height };
+  }
+  const width = box.height * aspect;
+  return { left: box.left + (box.width - width) / 2, top: box.top, width, height: box.height };
+}
+
 /** Capture the clicked grid thumbnail as the source of a preview transition. */
 export function createPreviewOrigin(itemPath: string, source?: HTMLElement | null): PreviewOrigin | null {
   if (!source) return null;
@@ -77,7 +107,7 @@ export function createPreviewOrigin(itemPath: string, source?: HTMLElement | nul
   const rect = rectOf(img);
   const src = img.currentSrc || img.src;
   if (!isUsableRect(rect) || !src) return null;
-  return { id: nextOriginId++, itemPath, rect, src, element: img };
+  return { id: nextOriginId++, itemPath, rect, src, aspect: imageAspect(img), element: img };
 }
 
 /**
@@ -203,33 +233,52 @@ function playFlip({
   activeCleanup = cleanup;
 }
 
-/** Grid thumbnail → preview stage. */
+/** Grid thumbnail → the actual contained image area inside the preview stage. */
 export function playPreviewOpenFlip(origin: PreviewOrigin | null | undefined, stage: Element | null | undefined): boolean {
-  if (!origin || !stage || !canAnimate()) return false;
-  const to = finalRectOf(stage);
+  if (!origin || !stage || !(stage instanceof HTMLElement) || !canAnimate()) return false;
+  const stageRect = finalRectOf(stage);
+  const aspect =
+    origin.aspect ??
+    imageAspect(stage.querySelector<HTMLImageElement>(THUMB_SELECTOR)) ??
+    imageAspect(stage.querySelector<HTMLImageElement>(IMAGE_SELECTOR));
+  if (!aspect) return false;
+  const to = containRect(innerRectOf(stage, stageRect), aspect);
   if (!intersectsViewport(origin.rect) || !intersectsViewport(to)) return false;
   playFlip({ from: origin.rect, to, src: origin.src, fit: "cover", duration: ENTER_MS, fadeOut: 140 });
   return true;
 }
 
-function stageImageForClose(stage: HTMLElement, fallback: string): string {
+function stageImageForClose(
+  stage: HTMLElement,
+  fallbackSrc: string,
+  fallbackAspect: number | null,
+): { src: string; aspect: number | null } {
   const loaded = stage.dataset.previewImageLoaded === "1";
   const main = stage.querySelector<HTMLImageElement>(IMAGE_SELECTOR);
-  if (loaded && main) return main.currentSrc || main.src || fallback;
+  if (loaded && main) {
+    return {
+      src: main.currentSrc || main.src || fallbackSrc,
+      aspect: imageAspect(main) ?? fallbackAspect,
+    };
+  }
   const thumb = stage.querySelector<HTMLImageElement>(THUMB_SELECTOR);
-  return thumb?.currentSrc || thumb?.src || fallback;
+  return {
+    src: thumb?.currentSrc || thumb?.src || fallbackSrc,
+    aspect: imageAspect(thumb) ?? fallbackAspect,
+  };
 }
 
-/** Preview stage → grid thumbnail, for closing the preview. */
+/** Contained preview image → grid thumbnail, for closing the preview. */
 export function playPreviewReturnFlip(origin: PreviewOrigin | null | undefined): boolean {
   if (!origin || !canAnimate()) return false;
   const stage = document.querySelector<HTMLElement>(STAGE_SELECTOR);
   if (!stage) return false;
-  const from = rectOf(stage);
+  const { src, aspect } = stageImageForClose(stage, origin.src, origin.aspect);
+  if (!aspect) return false;
+  const from = containRect(innerRectOf(stage, rectOf(stage)), aspect);
   const to = origin.element?.isConnected ? rectOf(origin.element) : origin.rect;
   if (!intersectsViewport(from) || !intersectsViewport(to)) return false;
-  const src = stageImageForClose(stage, origin.src);
-  playFlip({ from, to, src, fit: "contain", duration: LEAVE_MS, fadeOut: 100 });
+  playFlip({ from, to, src, fit: "cover", duration: LEAVE_MS, fadeOut: 100 });
   return true;
 }
 
