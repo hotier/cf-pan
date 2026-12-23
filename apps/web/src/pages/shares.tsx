@@ -54,6 +54,7 @@ export function SharesPage() {
                 <TableHead className="hidden w-28 lg:table-cell">{t("创建者")}</TableHead>
                 <TableHead className="hidden w-36 xl:table-cell">{t("创建时间")}</TableHead>
                 <TableHead className="hidden w-36 md:table-cell">{t("过期时间")}</TableHead>
+                <TableHead className="w-24">{t("状态")}</TableHead>
                 <TableHead className="hidden w-20 lg:table-cell">{t("访问次数")}</TableHead>
                 <TableHead className="w-36" />
               </TableRow>
@@ -85,10 +86,14 @@ export function SharesPage() {
                     <TableCell className="hidden truncate text-muted-foreground lg:table-cell" title={s.creator}>{s.creator}</TableCell>
                     <TableCell className="hidden text-muted-foreground tabular-nums xl:table-cell">{formatDate(s.createdAt)}</TableCell>
                     <TableCell className="hidden text-muted-foreground tabular-nums md:table-cell">
-                      <div className="flex flex-col items-start gap-1">
-                        <span>{s.expiresAt ? formatDate(s.expiresAt) : t("永久")}</span>
-                        {expired && <Badge variant="destructive">{t("已过期")}</Badge>}
-                      </div>
+                      {s.expiresAt ? formatDate(s.expiresAt) : t("永久")}
+                    </TableCell>
+                    <TableCell>
+                      {expired ? (
+                        <Badge variant="destructive">{t("已过期")}</Badge>
+                      ) : (
+                        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">{t("正常")}</Badge>
+                      )}
                     </TableCell>
                     <TableCell className="hidden tabular-nums lg:table-cell">{s.views}</TableCell>
                     <TableCell className="text-right">

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Clock, Cloud, Download, FolderOpen, Lock, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Clock, Download, FolderOpen, Lock, TriangleAlert } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import type { FileAction } from "@/components/files/actions";
@@ -7,17 +7,15 @@ import { FileIcon } from "@/components/files/file-icon";
 import { FileView, sortItems, type SortState, type ViewMode } from "@/components/files/file-view";
 import { ViewToggle } from "@/components/files/view-toggle";
 import { PathBreadcrumb } from "@/components/files/path-breadcrumb";
-import { FileInfo, PreviewBody, typeLabel } from "@/components/files/preview-dialog";
-import { LanguageToggle } from "@/components/language-toggle";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { FileInfo, PreviewBody } from "@/components/files/preview-dialog";
+import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAuth } from "@/hooks/use-auth";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import { formatDate, formatSize, withQuery } from "@/lib/format";
+import { formatDate, withQuery } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import type { FileItem } from "@/lib/types";
 
@@ -56,12 +54,15 @@ function PasswordCard({ wrong, onSubmit }: { wrong: boolean; onSubmit: (pw: stri
   };
   return (
     <Card className="mx-auto mt-16 w-full max-w-sm rounded-2xl shadow-sm sm:mt-24">
-      <CardHeader className="items-center px-6 pt-6 text-center">
-        <div className="mb-2 flex size-14 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-600 dark:text-orange-400">
-          <Lock className="size-6" />
+      <CardHeader className="px-6 pt-6">
+        <div className="flex items-center gap-3">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-600 dark:text-orange-400">
+            <Lock className="size-6" />
+          </div>
+          <div className="min-w-0">
+            <CardTitle className="text-lg font-semibold">{t("请输入提取码")}</CardTitle>
+          </div>
         </div>
-        <CardTitle className="text-lg font-semibold">{t("请输入提取码")}</CardTitle>
-        <CardDescription>{t("此分享已加密")}</CardDescription>
       </CardHeader>
       <CardContent className="px-6 pb-2">
         <form id="share-pw" onSubmit={submit} className="grid gap-2">
@@ -95,9 +96,18 @@ function PasswordCard({ wrong, onSubmit }: { wrong: boolean; onSubmit: (pw: stri
   );
 }
 
-function SharedFilePreview({ item, onBack }: { item: FileItem; onBack?: () => void }) {
+function ExpiryBadge({ expiresAt }: { expiresAt: number }) {
   return (
-    <div className="space-y-4 [--preview-max-h:calc(100svh-23rem)] sm:[--preview-max-h:calc(100svh-21rem)]">
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground">
+      <Clock className="size-3.5" />
+      {t("有效期至 {date}", { date: formatDate(expiresAt) })}
+    </span>
+  );
+}
+
+function SharedFilePreview({ item, expiresAt, onBack }: { item: FileItem; expiresAt?: number | null; onBack?: () => void }) {
+  return (
+    <div className="space-y-4 [--preview-max-h:calc(100svh-21rem)] sm:[--preview-max-h:calc(100svh-19rem)]">
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         {onBack && (
           <Button variant="outline" size="sm" className="shrink-0" onClick={onBack}>
@@ -108,11 +118,11 @@ function SharedFilePreview({ item, onBack }: { item: FileItem; onBack?: () => vo
           <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted/60 ring-1 ring-foreground/5">
             <FileIcon item={item} className="size-5" />
           </div>
-          <div className="min-w-0">
-            <h1 className="truncate text-lg font-semibold tracking-tight" title={item.name}>{item.name}</h1>
-            <p className="truncate text-xs text-muted-foreground">
-              {typeLabel(item)} · {formatSize(item.size)}
-            </p>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="truncate text-lg font-semibold tracking-tight" title={item.name}>{item.name}</h1>
+              {expiresAt && <ExpiryBadge expiresAt={expiresAt} />}
+            </div>
           </div>
         </div>
         {item.url && (
@@ -131,25 +141,38 @@ function SharedFilePreview({ item, onBack }: { item: FileItem; onBack?: () => vo
   );
 }
 
-function LoadingCard() {
+function LoadingPreview() {
   return (
-    <Card className="mx-auto mt-16 w-full max-w-md rounded-2xl shadow-sm sm:mt-24">
-      <CardHeader className="items-center gap-3 px-6 pt-6 pb-2">
-        <Skeleton className="size-20 rounded-2xl" />
-        <Skeleton className="h-5 w-48" />
-        <Skeleton className="h-4 w-32" />
-      </CardHeader>
-      <CardFooter className="justify-center gap-2 px-6 py-4">
-        <Skeleton className="h-9 w-24" />
-        <Skeleton className="h-9 w-24" />
-      </CardFooter>
-    </Card>
+    <div className="space-y-4 [--preview-max-h:calc(100svh-21rem)] sm:[--preview-max-h:calc(100svh-19rem)]">
+      <div className="flex items-center gap-3">
+        <Skeleton className="size-10 shrink-0 rounded-xl" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <Skeleton className="h-5 w-2/5 max-w-64" />
+          <Skeleton className="h-3 w-24" />
+        </div>
+        <Skeleton className="h-9 w-20 shrink-0 rounded-md" />
+      </div>
+      <div className="rounded-lg border bg-muted/40 px-3 py-2.5">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+          <Skeleton className="h-3 w-10" />
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className="h-3 w-8" />
+          <Skeleton className="h-3 w-16" />
+          <Skeleton className="h-3 w-12" />
+          <Skeleton className="h-3 w-28" />
+          <Skeleton className="h-3 w-12" />
+          <Skeleton className="h-3 w-16" />
+        </div>
+      </div>
+      <div className="rounded-2xl border bg-card p-3 shadow-sm sm:p-4">
+        <Skeleton className="h-[min(60vh,var(--preview-max-h))] w-full rounded-lg" />
+      </div>
+    </div>
   );
 }
 
 /** Public page for a share link: /s/:id?path=/sub */
 export function ShareViewPage() {
-  const { info } = useAuth();
   const { id = "" } = useParams();
   const [search, setSearch] = useSearchParams();
   const path = search.get("path") || "/";
@@ -221,13 +244,13 @@ export function ShareViewPage() {
         />
       );
   } else if (q.isPending) {
-    body = <LoadingCard />;
+    body = <LoadingPreview />;
   } else if (q.data.item && !q.data.share.isDir) {
-    body = <SharedFilePreview item={q.data.item} />;
+    body = <SharedFilePreview item={q.data.item} expiresAt={q.data.share.expiresAt} />;
   } else {
     const previewItem = fileParam ? items?.find((item) => item.path === fileParam && !item.isDir) : undefined;
     body = previewItem ? (
-      <SharedFilePreview item={previewItem} onBack={closePreview} />
+      <SharedFilePreview item={previewItem} expiresAt={q.data.share.expiresAt} onBack={closePreview} />
     ) : (
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-2.5 shadow-sm">
@@ -235,7 +258,12 @@ export function ShareViewPage() {
             <FolderOpen className="size-4" />
           </div>
           <div className="min-w-0 flex-1">
-            <PathBreadcrumb path={path} rootLabel={q.data.share.name} onNavigate={goto} />
+            <PathBreadcrumb
+              path={path}
+              rootLabel={q.data.share.name}
+              rootBadge={q.data.share.expiresAt ? <ExpiryBadge expiresAt={q.data.share.expiresAt} /> : undefined}
+              onNavigate={goto}
+            />
           </div>
           <ViewToggle view={view} onChange={setView} className="ml-auto" />
         </div>
@@ -248,26 +276,7 @@ export function ShareViewPage() {
 
   return (
     <div className="min-h-svh bg-muted/30">
-      <header className="sticky top-0 z-20 border-b bg-background/80 backdrop-blur supports-backdrop-filter:bg-background/70">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4 md:px-6">
-          <Link to="/" className="flex items-center gap-2.5 font-semibold">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-orange-500 text-white shadow-sm">
-              <Cloud className="size-4" />
-            </div>
-            <span className="tracking-tight">{info?.siteTitle || "cf-pan"}</span>
-          </Link>
-          {q.data?.share.expiresAt && (
-            <span className="hidden items-center gap-1.5 rounded-full border bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground sm:inline-flex">
-              <Clock className="size-3.5" />
-              {t("有效期至 {date}", { date: formatDate(q.data.share.expiresAt) })}
-            </span>
-          )}
-          <div className="ml-auto flex items-center gap-1">
-            <LanguageToggle />
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
+      <SiteHeader />
       <main className="mx-auto w-full max-w-5xl px-4 py-6 md:px-6 md:py-8">{body}</main>
     </div>
   );
