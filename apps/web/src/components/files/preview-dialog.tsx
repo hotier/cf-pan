@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TruncatedText } from "@/components/ui/truncated-text";
 import { errorMessage } from "@/lib/api";
 import { fileKind, formatDate, formatSize, withQuery, type FileKind } from "@/lib/format";
 import { MAX_COLS, MAX_ROWS, SpreadsheetError, parseSpreadsheet, type SpreadsheetData } from "@/lib/spreadsheet";
@@ -233,41 +234,55 @@ export function FileInfo({
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border bg-muted/40 px-3 py-2.5 text-xs">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
         <dt className="text-muted-foreground">{t("类型")}</dt>
-        <dd className="min-w-0 truncate" title={type}>{type}</dd>
+        <dd className="min-w-0">
+          <TruncatedText text={type} className="block truncate" />
+        </dd>
         <dt className="text-muted-foreground">{t("大小")}</dt>
-        <dd className="min-w-0 truncate" title={size}>{size}</dd>
+        <dd className="min-w-0">
+          <TruncatedText text={size} className="block truncate" />
+        </dd>
         <dt className="text-muted-foreground">{t("修改时间")}</dt>
-        <dd className="min-w-0 truncate" title={modified}>{modified}</dd>
+        <dd className="min-w-0">
+          <TruncatedText text={modified} className="block truncate" />
+        </dd>
         <dt className="text-muted-foreground">{t("创建时间")}</dt>
-        <dd className="min-w-0 truncate" title={created}>{created}</dd>
+        <dd className="min-w-0">
+          <TruncatedText text={created} className="block truncate" />
+        </dd>
       </dl>
-      {hasActions && (
-        <div className="flex flex-wrap items-center gap-2">
-          {showDownload && (
-            <Button variant="outline" size="sm" asChild>
-              <a href={withQuery(item.url!, "dl", "1")}>
-                <Download /> {t("下载")}
-              </a>
-            </Button>
+      {(item.path && item.path !== "/") || hasActions ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-t pt-2.5">
+          {item.path && item.path !== "/" && (
+            <dl className="flex min-w-0 flex-1 items-baseline gap-x-4">
+              <dt className="shrink-0 text-muted-foreground">{t("路径")}</dt>
+              <dd className="min-w-0 flex-1">
+                <TruncatedText text={item.path} className="block truncate" />
+              </dd>
+            </dl>
           )}
-          {onShare && (
-            <Button variant="outline" size="sm" onClick={() => onShare(item)}>
-              <Share2 /> {t("分享")}
-            </Button>
-          )}
-          {onRename && (
-            <Button variant="outline" size="sm" onClick={() => onRename(item)}>
-              <Pencil /> {t("重命名")}
-            </Button>
+          {hasActions && (
+            <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+              {showDownload && (
+                <Button variant="outline" size="sm" asChild>
+                  <a href={withQuery(item.url!, "dl", "1")}>
+                    <Download /> {t("下载")}
+                  </a>
+                </Button>
+              )}
+              {onShare && (
+                <Button variant="outline" size="sm" onClick={() => onShare(item)}>
+                  <Share2 /> {t("分享")}
+                </Button>
+              )}
+              {onRename && (
+                <Button variant="outline" size="sm" onClick={() => onRename(item)}>
+                  <Pencil /> {t("重命名")}
+                </Button>
+              )}
+            </div>
           )}
         </div>
-      )}
-      {item.path && item.path !== "/" && (
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 border-t pt-2">
-          <dt className="shrink-0 text-muted-foreground">{t("路径")}</dt>
-          <dd className="min-w-0 truncate" title={item.path}>{item.path}</dd>
-        </dl>
-      )}
+      ) : null}
     </div>
   );
 }

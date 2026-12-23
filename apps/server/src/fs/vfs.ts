@@ -169,7 +169,7 @@ export class VFS {
     return { items, capabilities };
   }
 
-  async stat(path: string): Promise<Entry> {
+  async stat(path: string, fresh = false): Promise<Entry> {
     const { mounts, r } = await this.target(path);
     const virtualDir = (): Entry => ({
       name: basename(path),
@@ -184,28 +184,28 @@ export class VFS {
     }
     try {
       const inst = await getInstance(this.env, r.mount);
-      return this.entry(r.mount, await this.resolve(inst, r.sub));
+      return this.entry(r.mount, await this.resolve(inst, r.sub, fresh));
     } catch (err) {
       if (DriverError.from(err).code === "NOT_FOUND" && this.virtualChildren(mounts, path).length) return virtualDir();
       throw err;
     }
   }
 
-  async link(path: string, args: LinkArgs): Promise<{ link: Link; entry: Entry; mode: "redirect" | "proxy" }> {
+  async link(path: string, args: LinkArgs, fresh = false): Promise<{ link: Link; entry: Entry; mode: "redirect" | "proxy"; supportsRange: boolean }> {
     const { inst, sub } = await this.mounted(path);
-    const obj = await this.resolve(inst, sub);
+    const obj = await this.resolve(inst, sub, fresh);
     if (obj.isDir) throw new DriverError("NOT_FOUND", `${path} is a directory`);
     const mode = inst.mount.downloadMode ?? inst.manifest.defaultDownloadMode ?? "proxy";
     const key = ck(inst.mount.id, sub);
     const cached = linkCache.get(key);
     let link: Link;
-    if (cached && cached.exp > Date.now()) {
+    if (!fresh && cached && cached.exp > Date.now()) {
       link = cached.link;
     } else {
       link = await inst.driver.link(obj, args);
       if ("url" in link && link.expiresAt) linkCache.set(key, { exp: link.expiresAt - 60_000, link });
     }
-    return { link, entry: this.entry(inst.mount, obj), mode };
+    return { link, entry: this.entry(inst.mount, obj), mode, supportsRange: !!inst.manifest.capabilities?.range };
   }
 
   // -------------------------------------------------------------------------
@@ -235,8 +235,10 @@ export class VFS {
     if (sub === "/") throw new DriverError("FORBIDDEN", "a mount root cannot be renamed here; edit the mount instead");
     const rename = this.need(inst, "rename");
     const obj = await this.resolve(inst, sub);
+    const dst = joinPath(dirname(sub), name);
     await rename.call(inst.driver, obj, name);
     invalidate(inst.mount.id, sub, true);
+    invalidate(inst.mount.id, dst, true);
     invalidate(inst.mount.id, dirname(sub));
   }
 
@@ -286,6 +288,7 @@ export class VFS {
       invalidate(s.inst.mount.id, s.sub, true);
       invalidate(s.inst.mount.id, dirname(s.sub));
     }
+    invalidate(d.inst.mount.id, joinPath(d.sub, obj.name), true);
     invalidate(d.inst.mount.id, d.sub);
   }
 
@@ -301,6 +304,8 @@ export class VFS {
     const put = this.need(dst, "put");
     const stream = await openStream(await src.driver.link(obj, {}));
     await put.call(dst.driver, dstDir, { name: obj.name, size: obj.size, mime: obj.mime ?? mimeFromName(obj.name), stream });
+    invalidate(dst.mount.id, joinPath(dstDir.path!, obj.name), true);
+    invalidate(dst.mount.id, dstDir.path!);
   }
 
   /** Copy a file to an exact destination path (any mount, any name) by streaming it. */

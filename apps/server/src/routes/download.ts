@@ -9,16 +9,17 @@ import { VFS } from "../fs/vfs";
 function parseRange(header: string | undefined, size: number): ByteRange | "unsatisfiable" | undefined {
   const m = header && /^bytes=(\d*)-(\d*)$/.exec(header.trim());
   if (!m || (!m[1] && !m[2])) return undefined;
+  if (size <= 0) return "unsatisfiable";
   if (!m[1]) {
     const suffix = Number(m[2]);
-    if (!size) return undefined;
+    if (suffix <= 0) return "unsatisfiable";
     const offset = Math.max(0, size - suffix);
     return { offset, length: size - offset };
   }
   const offset = Number(m[1]);
-  if (size && offset >= size) return "unsatisfiable";
-  if (!m[2]) return { offset };
-  const end = size ? Math.min(Number(m[2]), size - 1) : Number(m[2]);
+  if (offset >= size) return "unsatisfiable";
+  if (!m[2]) return { offset, length: size - offset };
+  const end = Math.min(Number(m[2]), size - 1);
   return end < offset ? undefined : { offset, length: end - offset + 1 };
 }
 
@@ -76,35 +77,55 @@ export interface ServeOptions {
 /** Stream (or redirect to) a file at an absolute real path. Caller has done authorisation. */
 export async function serveFile(req: Request, env: AppEnv["Bindings"], real: string, opts: ServeOptions = {}): Promise<Response> {
   const vfs = new VFS(env);
-  const stat = await vfs.stat(real);
+  try {
+    return await streamFile(req, vfs, real, opts, false);
+  } catch (err) {
+    // A cached object entry can briefly outlive an overwrite/copy/rename. Retry once with
+    // fresh metadata before reporting the file as missing, which also repairs stale sizes.
+    if (DriverError.from(err).code !== "NOT_FOUND") throw err;
+    return streamFile(req, vfs, real, opts, true);
+  }
+}
+
+async function streamFile(req: Request, vfs: VFS, real: string, opts: ServeOptions, fresh: boolean): Promise<Response> {
+  const stat = await vfs.stat(real, fresh);
   if (stat.isDir) throw new DriverError("NOT_FOUND", "not a file");
   const range = parseRange(req.headers.get("range") ?? undefined, stat.size);
   if (range === "unsatisfiable") {
     return new Response(null, { status: 416, headers: { "content-range": `bytes */${stat.size}` } });
   }
 
-  const { link, entry, mode } = await vfs.link(real, {
-    range,
-    ip: req.headers.get("cf-connecting-ip") ?? undefined,
-    userAgent: req.headers.get("user-agent") ?? undefined,
-  });
+  const { link, entry, mode, supportsRange } = await vfs.link(
+    real,
+    {
+      range,
+      ip: req.headers.get("cf-connecting-ip") ?? undefined,
+      userAgent: req.headers.get("user-agent") ?? undefined,
+    },
+    fresh,
+  );
 
-  // Inline images (e.g. the grid thumbnail) may be reused for the preview dialog without a round trip.
+  // Inline images (e.g. the grid thumbnail) and PDFs (multiple range requests from the
+  // browser's PDF viewer) may be reused for the preview without a round trip.
   // Signed URLs are per list response, so a 5-minute private cache is safe and short-lived.
-  const cacheImage = !!opts.cacheable && !opts.attachment && !range && (entry.mime ?? "").toLowerCase().startsWith("image/");
+  const baseMime = (entry.mime ?? "").split(";")[0].trim().toLowerCase();
+  const cachePreview = !!opts.cacheable && !opts.attachment && (baseMime.startsWith("image/") || baseMime === "application/pdf");
   const headers = new Headers({
     "content-disposition": disposition(entry.name, !!opts.attachment),
     "x-content-type-options": "nosniff",
-    "cache-control": cacheImage ? "private, max-age=300" : "private, max-age=0",
+    "cache-control": cachePreview ? "private, max-age=300" : "private, max-age=0",
   });
+  const isPdf = (type: string | null) => (type ?? "").split(";")[0].trim().toLowerCase() === "application/pdf";
   // User content is served from the app origin: never let it run script there.
-  if (entry.mime !== "application/pdf") headers.set("content-security-policy", "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'");
+  const setCsp = (type: string | null) => {
+    if (!isPdf(type)) headers.set("content-security-policy", "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'");
+  };
 
   if ("url" in link) {
     if (mode === "redirect" && !link.headers && !opts.forceProxy) {
       // Cache the redirect briefly for inline images so the previewer can reuse the grid thumbnail;
       // if the upstream URL expires inside that window the media fallback retries via proxy=1.
-      return new Response(null, { status: 302, headers: { location: link.url, "cache-control": cacheImage ? "private, max-age=60" : "no-store" } });
+      return new Response(null, { status: 302, headers: { location: link.url, "cache-control": cachePreview ? "private, max-age=60" : "no-store" } });
     }
     const upstreamHeaders = new Headers(link.headers);
     const rh = req.headers.get("range");
@@ -118,13 +139,17 @@ export async function serveFile(req: Request, env: AppEnv["Bindings"], real: str
     const upstreamType = res.headers.get("content-type");
     if (genericType(upstreamType)) headers.set("content-type", entry.mime ?? "application/octet-stream");
     else headers.set("content-type", upstreamType!);
+    setCsp(headers.get("content-type"));
     return new Response(res.body, { status: res.status, headers });
   }
 
   const bodyType = genericType(link.contentType) ? entry.mime : link.contentType;
   headers.set("content-type", bodyType ?? "application/octet-stream");
+  setCsp(headers.get("content-type"));
   if (link.etag) headers.set("etag", link.etag);
   const total = link.size ?? stat.size;
+  // Drivers that support Range can serve later PDF-viewer range requests without a full refetch.
+  if (supportsRange) headers.set("accept-ranges", "bytes");
   if (link.range) {
     headers.set("accept-ranges", "bytes");
     headers.set("content-range", `bytes ${link.range.offset}-${link.range.offset + link.range.length - 1}/${link.range.total}`);

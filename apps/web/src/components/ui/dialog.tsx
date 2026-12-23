@@ -3,7 +3,6 @@ import { cn } from "cn"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { t } from "@/lib/i18n"
 import { XIcon } from "lucide-react"
 
@@ -68,22 +67,17 @@ function DialogContent({
       >
         {children}
         {showCloseButton && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DialogPrimitive.Close data-slot="dialog-close" asChild>
-                <Button
-                  variant="ghost"
-                  className="absolute top-2 right-2"
-                  size="icon-sm"
-                >
-                  <XIcon
-                  />
-                  <span className="sr-only">{t("关闭")}</span>
-                </Button>
-              </DialogPrimitive.Close>
-            </TooltipTrigger>
-            <TooltipContent>{t("关闭")}</TooltipContent>
-          </Tooltip>
+          <DialogPrimitive.Close data-slot="dialog-close" asChild>
+            <Button
+              variant="ghost"
+              className="absolute top-2 right-2"
+              size="icon-sm"
+            >
+              <XIcon
+              />
+              <span className="sr-only">{t("关闭")}</span>
+            </Button>
+          </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>
     </DialogPortal>
