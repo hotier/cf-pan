@@ -3,8 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { TwoFactorDialog } from "@/components/two-factor-dialog";
-import { LanguageToggle } from "@/components/language-toggle";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { SiteHeader } from "@/components/site-header";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -27,7 +26,6 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
-  SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { useAuth } from "@/hooks/use-auth";
 import { copyText, webdavUrl } from "@/lib/clipboard";
@@ -173,19 +171,13 @@ export function AppLayout() {
         </SidebarFooter>
       </Sidebar>
       <SidebarInset className="min-w-0">
-        <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur">
-          <SidebarTrigger />
-          <span className="text-sm font-medium text-muted-foreground">{info?.siteTitle || "cf-pan"}</span>
-          <div className="ml-auto flex items-center gap-1">
-            {user.role === "guest" && (
-              <Button variant="outline" size="sm" asChild>
-                <Link to="/login">{t("登录")}</Link>
-              </Button>
-            )}
-            <LanguageToggle />
-            <ThemeToggle />
-          </div>
-        </header>
+        <SiteHeader showSidebarTrigger>
+          {user.role === "guest" && (
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/login">{t("登录")}</Link>
+            </Button>
+          )}
+        </SiteHeader>
         <div className="flex min-h-0 flex-1 flex-col p-4 md:p-6">
           <Outlet />
         </div>

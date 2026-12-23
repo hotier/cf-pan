@@ -1,0 +1,24 @@
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { LanguageToggle } from "@/components/language-toggle";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { SidebarTrigger } from "@/components/ui/sidebar";
+import { useAuth } from "@/hooks/use-auth";
+
+/** Shared top bar used by the authenticated app shell and public share pages. */
+export function SiteHeader({ showSidebarTrigger = false, children }: { showSidebarTrigger?: boolean; children?: ReactNode }) {
+  const { info } = useAuth();
+  return (
+    <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur">
+      {showSidebarTrigger && <SidebarTrigger />}
+      <Link to="/" className="truncate text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+        {info?.siteTitle || "cf-pan"}
+      </Link>
+      <div className="ml-auto flex items-center gap-1">
+        {children}
+        <LanguageToggle />
+        <ThemeToggle />
+      </div>
+    </header>
+  );
+}

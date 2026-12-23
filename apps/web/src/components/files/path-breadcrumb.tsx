@@ -1,5 +1,5 @@
 import { Home } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -14,10 +14,11 @@ import { t } from "@/lib/i18n";
 interface Props {
   path: string;
   rootLabel?: string;
+  rootBadge?: ReactNode;
   onNavigate: (path: string) => void;
 }
 
-export function PathBreadcrumb({ path, rootLabel, onNavigate }: Props) {
+export function PathBreadcrumb({ path, rootLabel, rootBadge, onNavigate }: Props) {
   rootLabel ??= t("全部文件");
   const segs = pathSegments(path);
   return (
@@ -35,6 +36,7 @@ export function PathBreadcrumb({ path, rootLabel, onNavigate }: Props) {
               </button>
             </BreadcrumbLink>
           )}
+          {rootBadge}
         </BreadcrumbItem>
         {segs.map((s, i) => (
           <Fragment key={s.path}>

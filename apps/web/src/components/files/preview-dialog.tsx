@@ -1,9 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Download, Pencil, Share2 } from "lucide-react";
-import { useState } from "react";
+import { Check, Download, Pencil, Share2, X } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/api";
 import { fileKind, formatDate, formatSize, withQuery, type FileKind } from "@/lib/format";
 import { MAX_COLS, MAX_ROWS, SpreadsheetError, parseSpreadsheet, type SpreadsheetData } from "@/lib/spreadsheet";
 import type { FileItem } from "@/lib/types";
@@ -238,14 +241,8 @@ export function FileInfo({
         <dt className="text-muted-foreground">{t("创建时间")}</dt>
         <dd className="min-w-0 truncate" title={created}>{created}</dd>
       </dl>
-      {item.path && item.path !== "/" && (
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4">
-          <dt className="shrink-0 text-muted-foreground">{t("路径")}</dt>
-          <dd className="min-w-0 truncate" title={item.path}>{item.path}</dd>
-        </dl>
-      )}
       {hasActions && (
-        <div className="flex flex-wrap items-center gap-2 border-t pt-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {showDownload && (
             <Button variant="outline" size="sm" asChild>
               <a href={withQuery(item.url!, "dl", "1")}>
@@ -264,6 +261,12 @@ export function FileInfo({
             </Button>
           )}
         </div>
+      )}
+      {item.path && item.path !== "/" && (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 border-t pt-2">
+          <dt className="shrink-0 text-muted-foreground">{t("路径")}</dt>
+          <dd className="min-w-0 truncate" title={item.path}>{item.path}</dd>
+        </dl>
       )}
     </div>
   );
@@ -302,20 +305,94 @@ export function PreviewDialog({
   item: FileItem | null;
   onOpenChange: (open: boolean) => void;
   onShare?: (item: FileItem) => void;
-  onRename?: (item: FileItem) => void;
+  onRename?: (item: FileItem, name: string) => Promise<FileItem | void>;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState("");
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    setEditing(false);
+    setName(item?.name ?? "");
+    setPending(false);
+  }, [item?.path]);
+
+  const trimmed = name.trim();
+  const invalid = !trimmed || /[/\\]/.test(trimmed);
+  const changed = !!item && trimmed !== item.name;
+
+  const cancel = () => {
+    setEditing(false);
+    setName(item?.name ?? "");
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!item || !onRename || invalid || pending) return;
+    if (!changed) {
+      cancel();
+      return;
+    }
+    setPending(true);
+    try {
+      await onRename(item, trimmed);
+      setEditing(false);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setPending(false);
+    }
+  };
+
   return (
     <Dialog open={!!item} onOpenChange={onOpenChange}>
       <DialogContent className="grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-h-[calc(100dvh-4rem)] sm:max-w-4xl">
         {item?.url && (
           <>
             <DialogHeader className="gap-0 pr-8">
-              <DialogTitle className="min-w-0 truncate">{item.name}</DialogTitle>
+              {editing ? (
+                <>
+                  <DialogTitle className="sr-only">{t("重命名")}</DialogTitle>
+                  <form className="flex min-w-0 items-center gap-1" onSubmit={submit}>
+                    <Input
+                      autoFocus
+                      value={name}
+                      disabled={pending}
+                      aria-label={t("重命名")}
+                      aria-invalid={name !== "" && invalid}
+                      onChange={(e) => setName(e.target.value)}
+                      onFocus={(e) => {
+                        const dot = e.target.value.lastIndexOf(".");
+                        e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          e.preventDefault();
+                          cancel();
+                        }
+                      }}
+                      className="h-8 min-w-0 font-medium"
+                    />
+                    <Button type="submit" variant="ghost" size="icon-sm" disabled={invalid || pending} aria-label={t("保存")}>
+                      <Check />
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon-sm" disabled={pending} onClick={cancel} aria-label={t("取消")}>
+                      <X />
+                    </Button>
+                  </form>
+                </>
+              ) : (
+                <DialogTitle className="min-w-0 truncate">{item.name}</DialogTitle>
+              )}
               <DialogDescription className="sr-only">
                 {typeLabel(item)} · {formatSize(item.size)}
               </DialogDescription>
             </DialogHeader>
-            <FileInfo item={item} onShare={onShare} onRename={onRename} />
+            <FileInfo
+              item={item}
+              onShare={onShare}
+              onRename={onRename && !item.mountPoint ? () => setEditing(true) : undefined}
+            />
             <div className="min-h-0 min-w-0 overflow-auto [--preview-max-h:calc(100dvh-21rem)] sm:[--preview-max-h:calc(100dvh-19rem)]">
               <PreviewBody item={item} />
             </div>

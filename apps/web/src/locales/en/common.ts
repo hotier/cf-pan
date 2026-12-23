@@ -116,7 +116,6 @@ const messages: Record<string, string> = {
 
   // Share view
   "请输入提取码": "Enter access code",
-  "此分享已加密": "This share is password-protected",
   "提取码": "Access code",
   "提取码错误": "Incorrect access code",
   "需要提取码": "Access code required",

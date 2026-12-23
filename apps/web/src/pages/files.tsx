@@ -307,8 +307,14 @@ export function FilesPage() {
         onShare={perms.share ? (item) => setDialog({ type: "share", item }) : undefined}
         onRename={
           can.rename
-            ? (item) => {
-                if (!item.mountPoint) setDialog({ type: "rename", item });
+            ? async (item, name) => {
+                if (item.mountPoint) return;
+                await api.fs.rename(item.path, name);
+                const parent = parentPath(item.path);
+                const { item: updated } = await api.fs.get(joinPath(parent, name));
+                void qc.invalidateQueries({ queryKey: ["fs", "list"] });
+                setDialog((d) => (d?.type === "preview" && d.item.path === item.path ? { type: "preview", item: updated } : d));
+                return updated;
               }
             : undefined
         }
