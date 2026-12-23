@@ -101,11 +101,20 @@ export function toUserPath(user: Pick<User, "basePath">, real: string): string {
 // Signed download links: /d/<real path>?sign=<exp>.<mac>
 // ---------------------------------------------------------------------------
 
+async function downloadUrl(env: Env, real: string, exp: number): Promise<string> {
+  const mac = await hmac(await getSecret(env), `dl:${real}:${exp}`);
+  return `/d${encodePath(real)}?sign=${exp}.${mac}`;
+}
+
 export async function signedUrl(env: Env, real: string): Promise<string> {
   const { linkExpiry } = await getSettings(env);
   const exp = linkExpiry > 0 ? Math.floor(Date.now() / 1000) + linkExpiry : 0;
-  const mac = await hmac(await getSecret(env), `dl:${real}:${exp}`);
-  return `/d${encodePath(real)}?sign=${exp}.${mac}`;
+  return downloadUrl(env, real, exp);
+}
+
+/** A non-expiring download link for host-managed assets such as the uploaded site logo. */
+export async function permanentSignedUrl(env: Env, real: string): Promise<string> {
+  return downloadUrl(env, real, 0);
 }
 
 export async function verifySign(env: Env, real: string, sign: string): Promise<boolean> {

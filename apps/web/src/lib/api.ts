@@ -176,6 +176,19 @@ export const api = {
     deleteUser: (id: number) => request<Empty>(`/admin/users/${id}`, { method: "DELETE" }),
     settings: () => request<Settings>("/admin/settings"),
     updateSettings: (s: Partial<Settings>) => request<Settings>("/admin/settings", { method: "PUT", body: s }),
+    uploadLogo: async (file: File): Promise<{ url: string }> => {
+      let res: Response;
+      try {
+        res = await fetch("/api/admin/logo", {
+          method: "POST",
+          headers: { ...authHeaders(), "Content-Type": file.type || "application/octet-stream" },
+          body: file,
+        });
+      } catch {
+        throw new ApiError(0, "NETWORK", t("网络错误，请检查连接"));
+      }
+      return parseResponse<{ url: string }>(res);
+    },
   },
 };
 

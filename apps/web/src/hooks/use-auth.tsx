@@ -30,6 +30,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     document.title = siteTitle;
   }, [siteTitle]);
 
+  const siteLogo = info.data?.siteLogo || "";
+  useEffect(() => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!link) return;
+    if (siteLogo) {
+      link.removeAttribute("type");
+      link.href = siteLogo;
+    } else {
+      link.type = "image/svg+xml";
+      link.href = "/favicon.svg";
+    }
+  }, [siteLogo]);
+
   const me = useQuery({
     queryKey: meKey,
     queryFn: async () => {

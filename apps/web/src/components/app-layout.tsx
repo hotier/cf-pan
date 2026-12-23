@@ -1,9 +1,10 @@
-import { ChevronsUpDown, Cloud, FolderOpen, HardDrive, KeyRound, KeySquare, LogIn, LogOut, Settings, Share2, ShieldCheck, Users } from "lucide-react";
+import { ChevronsUpDown, FolderOpen, HardDrive, KeyRound, KeySquare, LogIn, LogOut, Settings, Share2, ShieldCheck, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { TwoFactorDialog } from "@/components/two-factor-dialog";
 import { SiteHeader } from "@/components/site-header";
+import { SiteLogo } from "@/components/site-logo";
 import { Button } from "@/components/ui/button";
 import { TruncatedText } from "@/components/ui/truncated-text";
 import {
@@ -154,9 +155,7 @@ export function AppLayout() {
             <SidebarMenuItem>
               <SidebarMenuButton size="lg" asChild tooltip={info?.siteTitle || "cf-pan"}>
                 <Link to="/files">
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-orange-500 text-white">
-                    <Cloud className="size-4" />
-                  </div>
+                  <SiteLogo className="size-8" />
                   <TruncatedText text={info?.siteTitle || "cf-pan"} className="min-w-0 flex-1 font-semibold group-data-[collapsible=icon]:hidden" />
                 </Link>
               </SidebarMenuButton>

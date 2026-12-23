@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { Loader2, Plus, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
+import { SiteLogo } from "@/components/site-logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,11 +18,24 @@ import { t } from "@/lib/i18n";
 import type { Settings } from "@/lib/types";
 
 const settingsKey = ["admin", "settings"] as const;
+const LOGO_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/svg+xml",
+  "image/x-icon",
+  "image/vnd.microsoft.icon",
+  "image/avif",
+  "image/bmp",
+]);
+const MAX_LOGO_SIZE = 5 * 1024 * 1024;
 
 export function SettingsPage() {
   const qc = useQueryClient();
   const { data, isPending, error } = useQuery({ queryKey: settingsKey, queryFn: api.admin.settings });
   const [form, setForm] = useState<Settings | null>(null);
+  const logoInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (data) setForm(data);
   }, [data]);
@@ -36,10 +50,33 @@ export function SettingsPage() {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
+  const uploadLogo = useMutation({
+    mutationFn: (file: File) => api.admin.uploadLogo(file),
+    onSuccess: ({ url }) => {
+      setForm((f) => (f ? { ...f, siteLogo: url } : f));
+      toast.success(t("Logo 已上传，保存设置后生效"));
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
   if (error) return <p className="text-sm text-destructive">{errorMessage(error)}</p>;
   if (isPending || !form) return <Skeleton className="h-80 w-full max-w-2xl" />;
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setForm({ ...form, [k]: v });
+  const onLogoPick = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!LOGO_TYPES.has(file.type)) {
+      toast.error(t("请选择图片文件"));
+      return;
+    }
+    if (file.size > MAX_LOGO_SIZE) {
+      toast.error(t("图片不能超过 5 MB"));
+      return;
+    }
+    uploadLogo.mutate(file);
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.mutate({ ...form, guestBasePath: "/" + form.guestBasePath.split("/").filter(Boolean).join("/") });
@@ -57,6 +94,41 @@ export function SettingsPage() {
             <div className="grid gap-1.5">
               <Label htmlFor="site-title">{t("站点名称")}</Label>
               <Input id="site-title" required value={form.siteTitle} onChange={(e) => set("siteTitle", e.target.value)} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="site-logo">{t("站点 Logo")}</Label>
+              <div className="flex items-start gap-3">
+                <SiteLogo src={form.siteLogo} className="size-12 shrink-0 rounded-xl" iconClassName="size-6" />
+                <div className="grid min-w-0 flex-1 gap-2">
+                  <div className="flex gap-2">
+                    <Input
+                      id="site-logo"
+                      value={form.siteLogo}
+                      onChange={(e) => set("siteLogo", e.target.value)}
+                      placeholder="https://example.com/logo.png"
+                      autoComplete="off"
+                    />
+                    <input ref={logoInput} type="file" accept="image/*" className="hidden" onChange={onLogoPick} />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={uploadLogo.isPending}
+                      onClick={() => logoInput.current?.click()}
+                    >
+                      {uploadLogo.isPending ? <Loader2 className="animate-spin" /> : <Upload />}
+                      {t("上传图片")}
+                    </Button>
+                    {form.siteLogo && (
+                      <Button type="button" variant="ghost" size="icon" aria-label={t("清除 Logo")} onClick={() => set("siteLogo", "")}>
+                        <X />
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {t("填写图片链接，或上传图片到默认存储桶（PNG、JPG、WebP、GIF、SVG，最大 5 MB）")}
+                  </p>
+                </div>
+              </div>
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="link-expiry">{t("直链有效期（秒）")}</Label>
